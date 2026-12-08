@@ -4,6 +4,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'updater.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,14 @@ class _Gate extends StatefulWidget {
 
 class _GateState extends State<_Gate> {
   late Future<(String, Map<String, dynamic>)?> _s = Session.load();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) checkForUpdate(context);
+        }));
+  }
 
   void _refresh() => setState(() => _s = Session.load());
 
