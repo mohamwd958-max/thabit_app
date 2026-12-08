@@ -64,7 +64,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const Align(alignment: AlignmentDirectional.centerEnd, child: LangButton()),
                     const SizedBox(height: 28),
-                    Text(t('app'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w900)),
+                    Center(child: Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/logo_white.png' : 'assets/logo_black.png', width: 120, height: 120)),
+                    const SizedBox(height: 10),
+                    Text(t('app'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 6),
                     Text(t('tagline'), textAlign: TextAlign.center, style: const TextStyle(color: Th.muted, fontSize: 14)),
                     const SizedBox(height: 28),
