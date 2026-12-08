@@ -119,7 +119,9 @@ class _LoginScreenState extends State<LoginScreen> {
           child: SizedBox(width: double.infinity, child: Text(t('ready'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Th.cream))),
         ),
       ),
-      const SizedBox(height: 28),
+      const SizedBox(height: 14),
+      const Text('v0.2.0', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+      const SizedBox(height: 14),
     ]);
   }
 
