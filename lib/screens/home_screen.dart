@@ -1,7 +1,7 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../strings.dart';
 import '../theme.dart';
-import '../widgets.dart';
 
 class _Item {
   final String key;
@@ -11,18 +11,27 @@ class _Item {
 
 const _train = [
   _Item('compass', Icons.explore_outlined),
-  _Item('dash', Icons.monitor_heart_outlined),
-  _Item('ydict', Icons.menu_book_outlined),
+  _Item('dash', Icons.dashboard_outlined),
+  _Item('ydict', Icons.auto_stories_outlined),
   _Item('res', Icons.folder_open_outlined),
-  _Item('dict', Icons.spellcheck),
-  _Item('mirror', Icons.record_voice_over_outlined),
+  _Item('dict', Icons.smartphone_outlined),
+  _Item('mirror', Icons.psychology_alt_outlined),
   _Item('space', Icons.edit_note),
   _Item('library', Icons.video_library_outlined),
   _Item('passist', Icons.mic_none),
 ];
 const _gen = [_Item('translate', Icons.translate)];
+const _quick = [
+  Icons.storefront_outlined,
+  Icons.notifications_none,
+  Icons.send_outlined,
+  Icons.calendar_today_outlined,
+  Icons.headset_mic_outlined,
+  Icons.star_outline,
+  Icons.account_balance_wallet_outlined,
+];
 
-/// Screen 2: Home. Same sections and buttons as the website's sidebar.
+/// Screen 2: Home, rebuilt from the website: black page, header, greeting, pill search bar, and the side drawer.
 class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> profile;
   final Future<void> Function() onLogout;
@@ -32,7 +41,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String _q = '';
+  bool _open = false;
 
   String get _name {
     for (final k in ['name', 'trainee', 'full_name', 'username']) {
@@ -42,108 +51,162 @@ class _HomeScreenState extends State<HomeScreen> {
     return '';
   }
 
-  List<_Item> _filter(List<_Item> l) =>
-      _q.isEmpty ? l : l.where((i) => t('i_${i.key}').toLowerCase().contains(_q.toLowerCase())).toList();
+  String get _first => _name.split(RegExp(r'\s+')).first;
+
+  void _soon() => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('soon'))));
+
+  Widget _circle(Widget child, {VoidCallback? onTap, double size = 36}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: Th.pill, shape: BoxShape.circle, border: Border.all(color: const Color(0x24FFFFFF))),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Row(textDirection: TextDirection.ltr, children: [
+        Image.asset('assets/logo_white.png', width: 40, height: 40),
+        const Spacer(),
+        Container(
+          width: 14,
+          height: 14,
+          decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x8022C55E), blurRadius: 10)]),
+        ),
+        const SizedBox(width: 18),
+        _circle(Text(_first.isEmpty ? '؟' : _first.characters.first, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Th.cream)), onTap: widget.onLogout, size: 38),
+      ]),
+    );
+  }
+
+  Widget _center() {
+    final h = DateTime.now().hour;
+    final g = t(h < 12 ? 'greet_m' : 'greet_e');
+    return Align(
+      alignment: const Alignment(0, 0.38),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(_first.isEmpty ? g : (isAr ? '$g يا $_first' : '$g, $_first'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Th.cream)),
+          const SizedBox(height: 6),
+          Text(t('how'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Color(0xB3ECE8DF))),
+          const SizedBox(height: 20),
+          Container(
+            height: 54,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(color: Th.pill, borderRadius: BorderRadius.circular(30), border: Border.all(color: const Color(0x1AFFFFFF))),
+            child: Row(children: [
+              IconButton(onPressed: _soon, icon: const Icon(Icons.add, color: Th.cream)),
+              Expanded(child: Text(t('ph'), style: const TextStyle(fontSize: 15.5, color: Color(0xB8ECE8DF)))),
+              IconButton(onPressed: _soon, icon: const Icon(Icons.mic_none, color: Th.cream)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _row(_Item i) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: _soon,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Row(children: [
+          Icon(i.icon, size: 24, color: Th.cream),
+          const SizedBox(width: 16),
+          Expanded(child: Text(t('i_${i.key}'), style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: Th.cream), overflow: TextOverflow.ellipsis)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _drawer(double w) {
+    return Positioned(
+      top: 118,
+      bottom: 24,
+      left: isAr ? null : 14,
+      right: isAr ? 14 : null,
+      width: w * 0.66 > 300 ? 300 : w * 0.66,
+      child: Container(
+        decoration: BoxDecoration(color: const Color(0xF5121214), borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0x1AFFFFFF))),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
+            GestureDetector(
+              onTap: () => setState(() => _open = false),
+              child: Container(
+                height: 42,
+                decoration: BoxDecoration(color: Th.pill, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x1AFFFFFF))),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.home_outlined, size: 20, color: Th.cream),
+                  const SizedBox(width: 10),
+                  Text(t('home'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Th.cream)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final ic in _quick) _circle(Icon(ic, size: 18, color: Th.cream), onTap: _soon, size: 44),
+            ]),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: Color(0x1AFFFFFF))),
+            Text(t('grp'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Th.cream)),
+            const SizedBox(height: 2),
+            Text(t('sec_train'), style: const TextStyle(fontSize: 14, color: Th.muted)),
+            const SizedBox(height: 6),
+            for (final i in _train) _row(i),
+            const SizedBox(height: 6),
+            Text(t('sec_gen'), style: const TextStyle(fontSize: 14, color: Th.muted)),
+            const SizedBox(height: 6),
+            for (final i in _gen) _row(i),
+          ]),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: lang,
-      builder: (context, _, __) {
-        final a = _filter(_train), b = _filter(_gen);
-        return Scaffold(
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(
-                      _name.isEmpty ? t('hello') : '${t('hello')} $_name',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const LangButton(),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: t('logout'),
-                    onPressed: widget.onLogout,
-                    icon: const Icon(Icons.logout, color: Th.muted),
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                TextField(
-                  onChanged: (v) => setState(() => _q = v.trim()),
-                  decoration: InputDecoration(
-                    hintText: t('search'),
-                    hintStyle: const TextStyle(color: Th.muted),
-                    prefixIcon: const Icon(Icons.search, color: Th.muted),
+      builder: (context, _, __) => Scaffold(
+        backgroundColor: Colors.black,
+        body: LayoutBuilder(builder: (context, c) {
+          return Stack(children: [
+            SafeArea(
+              child: Stack(children: [
+                _header(),
+                _center(),
+              ]),
+            ),
+            if (_open)
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () => setState(() => _open = false),
+                  child: ClipRect(
+                    child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7), child: Container(color: const Color(0x66000000))),
                   ),
                 ),
-                const SizedBox(height: 22),
-                if (a.isEmpty && b.isEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 30), child: Center(child: Text(t('none'), style: const TextStyle(color: Th.muted)))),
-                if (a.isNotEmpty) _Section(title: t('sec_train'), items: a),
-                if (b.isNotEmpty) ...[
-                  const SizedBox(height: 22),
-                  _Section(title: t('sec_gen'), items: b),
-                ],
-              ],
+              ),
+            SafeArea(
+              child: Stack(children: [
+                Positioned(
+                  top: 62,
+                  left: isAr ? null : 16,
+                  right: isAr ? 16 : null,
+                  child: _circle(Icon(_open ? Icons.close : Icons.menu, size: 20, color: Th.cream), onTap: () => setState(() => _open = !_open)),
+                ),
+                if (_open) _drawer(c.maxWidth),
+              ]),
             ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  final String title;
-  final List<_Item> items;
-  const _Section({required this.title, required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(title, style: const TextStyle(color: Th.muted, fontWeight: FontWeight.w700, fontSize: 13)),
-      ),
-      GridView.count(
-        crossAxisCount: 3,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: Th.gap,
-        crossAxisSpacing: Th.gap,
-        childAspectRatio: 0.95,
-        children: [for (final i in items) _Tile(item: i)],
-      ),
-    ]);
-  }
-}
-
-class _Tile extends StatelessWidget {
-  final _Item item;
-  const _Tile({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Th.card,
-      borderRadius: BorderRadius.circular(Th.rCard),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Th.rCard),
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('soon')))),
-        child: Container(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(Th.rCard), border: Border.all(color: Th.line)),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(item.icon, size: 28, color: Th.ink),
-            const SizedBox(height: 8),
-            Text(t('i_${item.key}'), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-          ]),
-        ),
+          ]);
+        }),
       ),
     );
   }

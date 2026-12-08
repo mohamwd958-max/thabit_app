@@ -13,6 +13,8 @@ class Th {
   static const muted = Color(0xFFA1A1AA);
   static const chip = Color(0xFF232327);
   static const acc = Color(0xFFFBBF24);
+  static const cream = Color(0xFFECE8DF);
+  static const pill = Color(0xFF1F1F24);
   static const danger = Color(0xFFEF4444);
 
   static const r = 12.0; // field / button radius

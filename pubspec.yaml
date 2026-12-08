@@ -35,3 +35,6 @@ flutter:
   assets:
     - assets/logo_white.png
     - assets/logo_black.png
+    - assets/welcome_bg.jpg
+    - assets/be_thabit_bg.jpg
+    - assets/wordlogo_white.png

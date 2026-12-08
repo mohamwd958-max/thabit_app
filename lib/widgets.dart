@@ -1,21 +1,77 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'strings.dart';
 import 'theme.dart';
 
-/// Small AR / EN switch, same idea as the website's top bar.
+/// Frosted glass panel (the website's blurred cards).
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final double fill;
+  final double border;
+  const Glass({super.key, required this.child, this.radius = 28, this.padding = EdgeInsets.zero, this.fill = 0.09, this.border = 0.16});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: Color.fromRGBO(255, 255, 255, fill),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: Color.fromRGBO(255, 255, 255, border)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Language pill (website top bar): shows the OTHER language's name.
 class LangButton extends StatelessWidget {
   const LangButton({super.key});
   @override
   Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: () => lang.value = isAr ? 'en' : 'ar',
-      style: TextButton.styleFrom(
-        foregroundColor: Th.ink,
-        backgroundColor: Th.chip,
-        minimumSize: const Size(44, 36),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    return GestureDetector(
+      onTap: () => lang.value = isAr ? 'en' : 'ar',
+      child: Glass(
+        radius: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: Text(t('langname'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Th.cream)),
       ),
-      child: Text(isAr ? 'EN' : 'ع', style: const TextStyle(fontWeight: FontWeight.w800)),
+    );
+  }
+}
+
+/// Cream primary button (website's main button).
+class CreamButton extends StatelessWidget {
+  final String text;
+  final VoidCallback? onTap;
+  final bool busy;
+  final double height;
+  const CreamButton({super.key, required this.text, this.onTap, this.busy = false, this.height = 58});
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      child: Material(
+        color: Th.cream,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: busy ? null : onTap,
+          child: Center(
+            child: busy
+                ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Th.onInk))
+                : Text(text, style: const TextStyle(color: Th.onInk, fontWeight: FontWeight.w800, fontSize: 17)),
+          ),
+        ),
+      ),
     );
   }
 }
