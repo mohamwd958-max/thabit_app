@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.3.3+6
+version: 0.4.0+7
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -40,3 +40,4 @@ flutter:
     - assets/welcome_bg.jpg
     - assets/be_thabit_bg.jpg
     - assets/wordlogo_white.png
+    - assets/wordmark_ar.png

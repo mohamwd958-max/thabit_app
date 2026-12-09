@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'api.dart';
 import 'screens/home_screen.dart';
+import 'screens/admin_screen.dart';
 import 'screens/login_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
       GoogleFonts.cairo(fontWeight: FontWeight.w900),
     ]).timeout(const Duration(seconds: 4));
   } catch (_) {}
+  await initLang();
   runApp(const ThabitApp());
 }
 
@@ -49,7 +51,9 @@ class _Gate extends StatefulWidget {
 }
 
 class _GateState extends State<_Gate> {
-  late Future<(String, Map<String, dynamic>)?> _s = Session.load();
+  late Future<(StaffSession?, (String, Map<String, dynamic>)?)> _s = _load();
+
+  static Future<(StaffSession?, (String, Map<String, dynamic>)?)> _load() async => (await StaffStore.load(), await Session.load());
 
   @override
   void initState() {
@@ -59,17 +63,23 @@ class _GateState extends State<_Gate> {
         }));
   }
 
-  void _refresh() => setState(() => _s = Session.load());
+  void _refresh() => setState(() => _s = _load());
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<(String, Map<String, dynamic>)?>(
+    return FutureBuilder<(StaffSession?, (String, Map<String, dynamic>)?)>(
       future: _s,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(body: Center(child: CircularProgressIndicator(color: Th.ink)));
         }
-        final s = snap.data;
+        final staff = snap.data?.$1, s = snap.data?.$2;
+        if (staff != null) {
+          return AdminScreen(session: staff, onLogout: () async {
+            await StaffStore.clear();
+            _refresh();
+          });
+        }
         if (s == null) return LoginScreen(onDone: _refresh);
         return HomeScreen(profile: s.$2, onLogout: () async {
           await Session.clear();

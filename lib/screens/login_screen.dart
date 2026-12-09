@@ -4,6 +4,10 @@ import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../particle_logo.dart';
+import '../sky.dart';
+import '../eye.dart';
+import 'dart:async';
+import 'dart:ui' as ui;
 
 /// Screen 1: the website's welcome splash, then the login card (same background, glass, cream button).
 class LoginScreen extends StatefulWidget {
@@ -13,11 +17,15 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
   final _u = TextEditingController();
   final _p = TextEditingController();
   bool _busy = false, _show = false, _splash = true;
   String _err = '';
+  int _ustate = 0; // 0 idle, 2 found
+  Timer? _deb;
+  final _pf = FocusNode();
+  late final AnimationController _blur = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
 
   Future<void> _go() async {
     final u = _u.text.trim(), p = _p.text;
@@ -29,6 +37,15 @@ class _LoginScreenState extends State<LoginScreen> {
       _busy = true;
       _err = '';
     });
+    final isEmail = u.contains('@') && !u.toLowerCase().endsWith('@thabit.com');
+    if (isEmail) {
+      final st = await staffLogin(u, p);
+      if (!mounted) return;
+      if (st != null) {
+        widget.onDone();
+        return;
+      }
+    }
     final r = await login(u, p);
     if (!mounted) return;
     if (r.ok) {
@@ -44,9 +61,36 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _deb?.cancel();
+    _blur.dispose();
+    _pf.dispose();
     _u.dispose();
     _p.dispose();
     super.dispose();
+  }
+
+  void _onUser(String v) {
+    _deb?.cancel();
+    final u = v.trim();
+    if (_ustate != 0) setState(() => _ustate = 0);
+    if (!RegExp(r'^[A-Za-z0-9._-]{4,}$').hasMatch(u)) return;
+    _deb = Timer(const Duration(milliseconds: 400), () async {
+      final ok = await usernameExists(u);
+      if (!mounted || _u.text.trim() != u) return;
+      if (ok) {
+        setState(() => _ustate = 2);
+        _pf.requestFocus();
+      }
+    });
+  }
+
+  void _toggleEye() {
+    setState(() => _show = !_show);
+    if (_show) {
+      _blur.forward(from: 0);
+    } else {
+      _blur.reverse();
+    }
   }
 
   void _soon() => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('soon'))));
@@ -54,6 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _bg() {
     return Stack(fit: StackFit.expand, children: [
       Image.asset('assets/welcome_bg.jpg', fit: BoxFit.cover, alignment: Alignment.topCenter),
+      const Sky(),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -69,36 +114,82 @@ class _LoginScreenState extends State<LoginScreen> {
     ]);
   }
 
-  Widget _field(TextEditingController c, String label, {bool pass = false}) {
+  InputDecoration _dec(String hint, {String? suffixText, Widget? suffix, Color? border}) {
+    final bc = border ?? const Color(0x2EFFFFFF);
+    OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: c, width: w));
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Color(0x99ECE8DF)),
+      filled: true,
+      fillColor: const Color(0x14FFFFFF),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
+      suffixText: suffixText,
+      suffixStyle: const TextStyle(color: Color(0xFF4ADE80), fontSize: 15, fontWeight: FontWeight.w700),
+      suffixIcon: suffix,
+      border: ob(bc, border == null ? 1 : 1.6),
+      enabledBorder: ob(bc, border == null ? 1 : 1.6),
+      focusedBorder: ob(border ?? Th.cream, 1.6),
+    );
+  }
+
+  Widget _userField() {
+    final found = _ustate == 2;
     return TextField(
-      controller: c,
-      obscureText: pass && !_show,
-      autofillHints: [pass ? AutofillHints.password : AutofillHints.username],
-      textInputAction: pass ? TextInputAction.done : TextInputAction.next,
-      keyboardType: pass ? TextInputType.visiblePassword : TextInputType.emailAddress,
-      onSubmitted: pass ? (_) => _go() : null,
-      onChanged: pass ? null : (_) => setState(() {}),
+      controller: _u,
+      autofillHints: const [AutofillHints.username],
+      textInputAction: TextInputAction.next,
+      keyboardType: TextInputType.emailAddress,
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.start,
+      autocorrect: false,
+      enableSuggestions: false,
+      onChanged: _onUser,
+      onSubmitted: (_) => _pf.requestFocus(),
       style: const TextStyle(color: Th.cream, fontSize: 16),
-      decoration: InputDecoration(
-        hintText: label,
-        suffixText: (!pass && c.text.trim().isNotEmpty && !c.text.contains('@')) ? '@thabit.com' : null,
-        suffixStyle: const TextStyle(color: Color(0xB3ECE8DF), fontSize: 15),
-        hintStyle: const TextStyle(color: Color(0x99ECE8DF)),
-        filled: true,
-        fillColor: const Color(0x14FFFFFF),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
-        suffixIcon: pass
-            ? IconButton(
-                icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: Th.cream),
-                onPressed: () => setState(() => _show = !_show),
-              )
-            : null,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: Color(0x2EFFFFFF))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: Color(0x2EFFFFFF))),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: Th.cream, width: 1.4)),
-      ),
+      decoration: _dec(t('user'), suffixText: found ? '@thabit.com' : null, border: found ? const Color(0xFF4ADE80) : null),
+    );
+  }
+
+  /// Blur only the typed text, not the field border: the TextField is rendered twice would be heavy,
+  /// so the whole field is blurred through a clip-free ImageFiltered and the decoration is drawn above it.
+  Widget _passBlurred() {
+    return AnimatedBuilder(
+      animation: _blur,
+      builder: (context, child) {
+        const steps = [8.0, 6.0, 4.5, 3.0, 2.0, 1.0, 0.0];
+        final v = _blur.value; // 0 hidden .. 1 clear
+        final idx = (v * (steps.length - 1)).round();
+        final sigma = _p.text.isEmpty ? 0.0 : steps[steps.length - 1 - idx];
+        return Stack(children: [
+          // text layer (blurred)
+          ImageFiltered(
+            enabled: sigma > 0.01,
+            imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+            child: _passText(),
+          ),
+          // border + eye above, no blur
+          Positioned.fill(child: IgnorePointer(child: Container(decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x2EFFFFFF)))))),
+          PositionedDirectional(end: 4, top: 0, bottom: 0, child: EyeButton(open: _show, onTap: _toggleEye)),
+        ]);
+      },
+    );
+  }
+
+  Widget _passText() {
+    return TextField(
+      controller: _p,
+      focusNode: _pf,
+      autofillHints: const [AutofillHints.password],
+      textInputAction: TextInputAction.done,
+      keyboardType: TextInputType.visiblePassword,
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.start,
+      autocorrect: false,
+      enableSuggestions: false,
+      onSubmitted: (_) => _go(),
+      onChanged: (_) => setState(() {}),
+      style: const TextStyle(color: Th.cream, fontSize: 17, letterSpacing: 1.2),
+      decoration: _dec(t('pass')).copyWith(contentPadding: const EdgeInsetsDirectional.fromSTEB(22, 22, 58, 22)),
     );
   }
 
@@ -109,13 +200,20 @@ class _LoginScreenState extends State<LoginScreen> {
         Positioned.fill(child: Transform.scale(scale: 1.6, child: const DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [Color(0xA6000000), Color(0x00000000)], stops: [0.2, 1]))))),
         Column(mainAxisSize: MainAxisSize.min, children: [
       Text(t('welcome_in'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 18, color: Colors.black), Shadow(blurRadius: 4, color: Colors.black87)])),
-      const SizedBox(height: 14),
-      Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.ltr, children: [
-        const ParticleLogo(size: 96),
-        Container(width: 1.5, height: 62, margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0x66FFFFFF)),
-        SizedBox(width: 190, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(isAr ? 'ثابت' : 'Thabit', style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 22, color: Colors.black), Shadow(blurRadius: 5, color: Colors.black87)])))),
+      const SizedBox(height: 19),
+      Row(textDirection: TextDirection.ltr, children: [
+        const Expanded(child: Align(alignment: Alignment.centerRight, child: ParticleLogo(size: 92))),
+        Container(width: 1.5, height: 58, margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0x66FFFFFF)),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: isAr
+                ? Image.asset('assets/wordmark_ar.png', height: 62, filterQuality: FilterQuality.high)
+                : const Text('Thabit', style: TextStyle(fontSize: 46, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 22, color: Colors.black), Shadow(blurRadius: 5, color: Colors.black87)])),
+          ),
+        ),
       ]),
-      const SizedBox(height: 14),
+      const SizedBox(height: 19),
       Text(t('slogan'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(blurRadius: 18, color: Colors.black), Shadow(blurRadius: 4, color: Colors.black87)])),
         ]),
       ]),
@@ -129,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      const Text('v0.3.3', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+      const Text('v0.4.0', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
       const SizedBox(height: 14),
     ]);
   }
@@ -146,9 +244,9 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 8),
             Text(t('login_sub'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Color(0xB3ECE8DF))),
             const SizedBox(height: 26),
-            _field(_u, t('user')),
+            _userField(),
             const SizedBox(height: 16),
-            _field(_p, t('pass'), pass: true),
+            _passBlurred(),
             if (_err.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(t(_err), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF8A8A), fontSize: 13.5)),

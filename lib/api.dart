@@ -70,3 +70,89 @@ class Session {
     await sp.remove('profile');
   }
 }
+
+/// True when a trainee with this username (without @thabit.com) exists.
+Future<bool> usernameExists(String u) async {
+  try {
+    final r = await http.post(
+      Uri.parse('$sbUrl/rest/v1/rpc/trainee_username_exists'),
+      headers: {'apikey': sbKey, 'Authorization': 'Bearer $sbKey', 'Content-Type': 'application/json'},
+      body: jsonEncode({'p_user': u}),
+    );
+    return r.statusCode == 200 && r.body.trim() == 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+class StaffSession {
+  final String access, refresh, role;
+  final int exp; // epoch seconds
+  StaffSession(this.access, this.refresh, this.role, this.exp);
+}
+
+/// Email + password through Supabase Auth, then my_role (admin / trainer), like the website's staff login.
+Future<StaffSession?> staffLogin(String email, String pass) async {
+  try {
+    final h = {'apikey': sbKey, 'Content-Type': 'application/json'};
+    final r = await http.post(Uri.parse('$sbUrl/auth/v1/token?grant_type=password'), headers: h, body: jsonEncode({'email': email, 'password': pass}));
+    if (r.statusCode != 200) return null;
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    final at = j['access_token'] as String?;
+    if (at == null) return null;
+    final rr = await http.post(Uri.parse('$sbUrl/rest/v1/rpc/my_role'), headers: {...h, 'Authorization': 'Bearer $at'}, body: '{}');
+    if (rr.statusCode != 200) return null;
+    final role = jsonDecode(rr.body);
+    if (role != 'admin' && role != 'trainer') return null;
+    final exp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + ((j['expires_in'] as num?)?.toInt() ?? 3600);
+    final s = StaffSession(at, (j['refresh_token'] as String?) ?? '', role as String, exp);
+    await StaffStore.save(s);
+    return s;
+  } catch (_) {
+    return null;
+  }
+}
+
+class StaffStore {
+  static Future<void> save(StaffSession s) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('staff', jsonEncode({'a': s.access, 'r': s.refresh, 'role': s.role, 'e': s.exp}));
+  }
+
+  static Future<StaffSession?> load() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString('staff');
+    if (raw == null) return null;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      var s = StaffSession(m['a'] as String, m['r'] as String, m['role'] as String, (m['e'] as num).toInt());
+      if (s.exp - 60 < DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+        final r = await http.post(Uri.parse('$sbUrl/auth/v1/token?grant_type=refresh_token'), headers: {'apikey': sbKey, 'Content-Type': 'application/json'}, body: jsonEncode({'refresh_token': s.refresh}));
+        if (r.statusCode != 200) {
+          await clear();
+          return null;
+        }
+        final j = jsonDecode(r.body) as Map<String, dynamic>;
+        s = StaffSession(j['access_token'] as String, (j['refresh_token'] as String?) ?? s.refresh, s.role, DateTime.now().millisecondsSinceEpoch ~/ 1000 + ((j['expires_in'] as num?)?.toInt() ?? 3600));
+        await save(s);
+      }
+      return s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clear() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.remove('staff');
+  }
+}
+
+Future<List<Map<String, dynamic>>> adminStudents(String access) async {
+  final r = await http.get(
+    Uri.parse('$sbUrl/rest/v1/basic_info?select=id,trainee,status_as_of_today,subscription,session_time&order=trainee.asc'),
+    headers: {'apikey': sbKey, 'Authorization': 'Bearer $access'},
+  );
+  if (r.statusCode != 200) return [];
+  return (jsonDecode(r.body) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+}

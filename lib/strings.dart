@@ -1,7 +1,33 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Current language: 'ar' or 'en'. Changing it rebuilds the whole app.
 final ValueNotifier<String> lang = ValueNotifier<String>('ar');
+
+const _arabCountries = {'EG', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'SY', 'IQ', 'YE', 'PS', 'LY', 'TN', 'DZ', 'MA', 'SD', 'MR', 'SO', 'DJ', 'KM'};
+
+/// Saved choice first; otherwise Arabic for devices in an Arab country (or set to Arabic), English elsewhere.
+Future<void> initLang() async {
+  try {
+    final sp = await SharedPreferences.getInstance();
+    final saved = sp.getString('lang');
+    if (saved == 'ar' || saved == 'en') {
+      lang.value = saved!;
+      return;
+    }
+    final loc = WidgetsBinding.instance.platformDispatcher.locale;
+    final cc = (loc.countryCode ?? '').toUpperCase();
+    lang.value = cc.isNotEmpty ? (_arabCountries.contains(cc) ? 'ar' : 'en') : (loc.languageCode == 'ar' ? 'ar' : 'en');
+  } catch (_) {}
+}
+
+Future<void> setLang(String l) async {
+  lang.value = l;
+  try {
+    (await SharedPreferences.getInstance()).setString('lang', l);
+  } catch (_) {}
+}
 bool get isAr => lang.value == 'ar';
 
 const _s = <String, Map<String, String>>{
@@ -35,6 +61,9 @@ const _s = <String, Map<String, String>>{
     'i_passist': 'مساعد النطق',
     'i_translate': 'الترجمة',
     'none': 'مفيش نتيجة.',
+    'admin_title': 'لوحة الإدارة',
+    'students': 'الطلبة',
+    'not_staff': 'الحساب ده مش مصرّح له بالإدارة.',
     'upd_title': 'نسخة جديدة متاحة',
     'upd_body': 'فيه تحديث للتطبيق. هينزل ويتثبّت فوق النسخة الحالية، وبياناتك تفضل زي ما هي.',
     'upd_now': 'حدّث الآن',
@@ -88,6 +117,9 @@ const _s = <String, Map<String, String>>{
     'i_passist': 'Pronunciation Assistant',
     'i_translate': 'Translation',
     'none': 'No results.',
+    'admin_title': 'Admin panel',
+    'students': 'Students',
+    'not_staff': 'This account has no admin access.',
     'upd_title': 'New version available',
     'upd_body': 'An update is ready. It installs over the current app and keeps your data.',
     'upd_now': 'Update now',
