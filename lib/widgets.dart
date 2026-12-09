@@ -10,24 +10,23 @@ class Glass extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double fill;
   final double border;
-  const Glass({super.key, required this.child, this.radius = 28, this.padding = EdgeInsets.zero, this.fill = 0.09, this.border = 0.16});
+  final bool blur;
+  const Glass({super.key, required this.child, this.radius = 28, this.padding = EdgeInsets.zero, this.fill = 0.09, this.border = 0.16, this.blur = true});
 
   @override
   Widget build(BuildContext context) {
+    final box = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: blur ? Color.fromRGBO(255, 255, 255, fill) : Color.fromRGBO(24, 24, 28, 0.62),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Color.fromRGBO(255, 255, 255, border)),
+      ),
+      child: child,
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: Color.fromRGBO(255, 255, 255, fill),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: Color.fromRGBO(255, 255, 255, border)),
-          ),
-          child: child,
-        ),
-      ),
+      child: blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22), child: box) : box,
     );
   }
 }

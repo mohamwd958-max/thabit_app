@@ -203,10 +203,10 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
     final v = _c.value;
     final g = Curves.easeOutCubic.transform(_seg(v, 0.0, 0.35));
     final f = Curves.easeInOutCubic.transform(_seg(v, 0.3, 1.0));
-    final cx = W / 2, cy = H * 0.74;
-    final cw = min(100.0, W * 0.27), ch = cw / _ratio;
-    final span = W * 0.64;
-    final ax = n <= 1 ? cx : cx - span / 2 + span * i / (n - 1), ay = cy;
+    final cx = W / 2, cy = H * 0.5;
+    final cw = min(112.0, W * 0.3), ch = cw / _ratio;
+    final gap = min(46.0, (H * 0.5) / max(1, n - 1));
+    final ax = cx, ay = cy + (i - (n - 1) / 2) * gap;
     final sx = cx, sy = H + ch;
     final off = _off[i] ?? Offset.zero;
     var x = sx + (ax - sx) * f, y = sy + (ay - sy) * f;

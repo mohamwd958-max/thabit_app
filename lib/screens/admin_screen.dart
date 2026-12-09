@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../strings.dart';
@@ -46,19 +47,111 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  Widget _tabBtn(int i, String label) {
-    final on = _tab == i;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _tab = i),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(color: on ? Th.cream : Colors.transparent, borderRadius: BorderRadius.circular(14)),
-          child: Text(label, textAlign: TextAlign.center, maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: on ? Th.onInk : Th.muted)),
+  static const _bar = <(String, String, IconData)>[
+    ('dash', 'Dashboard', Icons.grid_view_outlined),
+    ('msg', 'Messenger', Icons.chat_bubble_outline),
+    ('ann', 'Updates', Icons.notifications_none),
+    ('g:bk', 'Buckets', Icons.inventory_2_outlined),
+    ('voi', 'Upload voices', Icons.file_upload_outlined),
+    ('rep', 'Inbound', Icons.outlined_flag),
+    ('tt', 'Timeline', Icons.calendar_today_outlined),
+    ('arc', 'Archive', Icons.star_border),
+    ('space', 'Space', Icons.window_outlined),
+    ('dlog', 'Dev log', Icons.outlined_flag),
+    ('ai', 'Assistant', Icons.smart_toy_outlined),
+  ];
+  static const _bucketItems = <(String, String)>[
+    ('path:cur', 'المسار والمنهج'),
+    ('path:words', 'مستودع الكلمات'),
+    ('sup', 'Support resources'),
+    ('prot', 'Protocols'),
+    ('phr', 'Phrases bucket'),
+  ];
+  String _page = 'dash';
+  bool _sub = false;
+
+  static const _ac = Color(0xFF34D399), _pn = Color(0xF01A1A1E), _gbd = Color(0x24FFFFFF), _gbg = Color(0x14FFFFFF), _ink2 = Color(0xB3ECE8DF);
+
+  Widget _barItem(String id, String label, IconData ic, {bool out = false}) {
+    final on = !out && (_page == id || (id == 'g:bk' && _page.startsWith('path') || id == 'g:bk' && ['sup', 'prot', 'phr'].contains(_page)));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (out) {
+          widget.onLogout();
+        } else if (id == 'g:bk') {
+          setState(() => _sub = !_sub);
+        } else {
+          setState(() {
+            _page = id;
+            _sub = false;
+          });
+        }
+      },
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 70),
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(color: on || (id == 'g:bk' && _sub) ? _gbg : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(ic, size: 21, color: on || (id == 'g:bk' && _sub) ? _ac : (out ? _ink2 : Th.cream)),
+          const SizedBox(height: 4),
+          Text(label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on || (id == 'g:bk' && _sub) ? _ac : (out ? _ink2 : Th.cream))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    return Container(
+      padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + MediaQuery.of(context).padding.bottom),
+      decoration: const BoxDecoration(color: _pn, border: Border(top: BorderSide(color: _gbd))),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final e in _bar) _barItem(e.$1, e.$2, e.$3),
+            _barItem('__out', 'Sign out', Icons.logout, out: true),
+          ]),
         ),
       ),
     );
+  }
+
+  Widget _subPanel() {
+    return Positioned(
+      left: 12,
+      bottom: 76 + MediaQuery.of(context).padding.bottom,
+      width: min(320, MediaQuery.of(context).size.width - 24),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: _pn, borderRadius: BorderRadius.circular(22), border: Border.all(color: _gbd), boxShadow: const [BoxShadow(color: Color(0x47000000), blurRadius: 40, offset: Offset(0, 14))]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 6), child: Align(alignment: Alignment.centerLeft, child: Text('Buckets', style: TextStyle(fontSize: 11, color: _ink2, fontWeight: FontWeight.w700)))),
+          for (final it in _bucketItems)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() {
+                _page = it.$1;
+                _sub = false;
+              }),
+              child: Container(height: 44, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(it.$2, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _page == it.$1 ? _ac : Th.cream))),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  String _title(String id) {
+    for (final e in _bar) {
+      if (e.$1 == id) return e.$2;
+    }
+    for (final e in _bucketItems) {
+      if (e.$1 == id) return e.$2;
+    }
+    return id;
   }
 
   Widget _soonBody(IconData icon, String label) {
@@ -109,7 +202,9 @@ class _AdminScreenState extends State<AdminScreen> {
       builder: (context, _, __) => Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
-          child: Column(children: [
+          bottom: false,
+          child: Stack(children: [
+            Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Row(textDirection: TextDirection.ltr, children: [
@@ -154,28 +249,17 @@ class _AdminScreenState extends State<AdminScreen> {
                 _stat(t('stat_active'), _rows == null ? '–' : '$act', const Color(0xFF4ADE80)),
               ]),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: Th.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: Th.line)),
-                child: Row(children: [_tabBtn(0, t('tab_overall')), _tabBtn(1, t('tab_open')), _tabBtn(2, t('tab_timeline')), _tabBtn(3, t('students'))]),
-              ),
-            ),
+            const SizedBox(height: 10),
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: KeyedSubtree(
-                  key: ValueKey(_tab),
-                  child: switch (_tab) {
-                    0 => _soonBody(Icons.insights_outlined, t('tab_overall')),
-                    1 => _soonBody(Icons.timer_outlined, t('tab_open')),
-                    2 => _soonBody(Icons.timeline, t('tab_timeline')),
-                    _ => _students(),
-                  },
-                ),
+                child: KeyedSubtree(key: ValueKey(_page), child: _page == 'dash' ? _students() : _soonBody(Icons.construction_outlined, _title(_page))),
               ),
             ),
+            _bottomBar(),
+            ]),
+            if (_sub) Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => setState(() => _sub = false))),
+            if (_sub) _subPanel(),
           ]),
         ),
       ),
