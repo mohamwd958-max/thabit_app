@@ -37,6 +37,8 @@ jobs:
           grep -q 'android.permission.INTERNET' $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
           sed -i 's#android:label="[^"]*"#android:label="ثابت"#' $M
           sed -i 's#<title>[^<]*</title>#<title>ثابت</title>#' web/index.html || true
+      - name: Enable core library desugaring (needed by the updater plugin)
+        run: python3 ci/desugar.py
       - name: Fixed test signing key (so each new APK installs over the previous one)
         run: |
           mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
