@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'api.dart';
 import 'screens/home_screen.dart';
@@ -18,6 +19,12 @@ Future<void> main() async {
       GoogleFonts.cairo(fontWeight: FontWeight.w900),
     ]).timeout(const Duration(seconds: 4));
   } catch (_) {}
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.black,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
   await initLang();
   runApp(const ThabitApp());
 }

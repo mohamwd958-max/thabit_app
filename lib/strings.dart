@@ -16,9 +16,11 @@ Future<void> initLang() async {
       lang.value = saved!;
       return;
     }
+    // Arabic by default; English only when the device is clearly outside the Arab world and not set to Arabic.
     final loc = WidgetsBinding.instance.platformDispatcher.locale;
     final cc = (loc.countryCode ?? '').toUpperCase();
-    lang.value = cc.isNotEmpty ? (_arabCountries.contains(cc) ? 'ar' : 'en') : (loc.languageCode == 'ar' ? 'ar' : 'en');
+    final arabHere = loc.languageCode == 'ar' || cc.isEmpty || _arabCountries.contains(cc);
+    lang.value = arabHere ? 'ar' : 'en';
   } catch (_) {}
 }
 
@@ -86,6 +88,9 @@ const _s = <String, Map<String, String>>{
     'grp': 'الخدمات اللغوية',
     'home': 'الرئيسية',
     'langname': 'English',
+    'reviews': 'آراء المتدربين',
+    'close': 'إغلاق',
+    'back_home': 'العودة للرئيسية',
   },
   'en': {
     'app': 'Thabit',
@@ -142,6 +147,9 @@ const _s = <String, Map<String, String>>{
     'grp': 'Linguistic Services',
     'home': 'Home',
     'langname': 'العربية',
+    'reviews': 'Trainee reviews',
+    'close': 'Close',
+    'back_home': 'Back to Home',
   },
 };
 

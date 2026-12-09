@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Colors copied from the web platform's dark theme (home.html `body{--bg:...}`).
 class Th {
-  static const bg = Color(0xFF0B0B0C);
+  static const bg = Color(0xFF000000);
   static const card = Color(0xFF141416);
   static const line = Color(0xFF26262A);
   static const line2 = Color(0xFF3A3A40);

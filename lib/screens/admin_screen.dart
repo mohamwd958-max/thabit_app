@@ -3,6 +3,7 @@ import '../api.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'home_screen.dart';
 
 /// First native admin screen: the student list. More sections (Overall, Open, Timeline...) come next.
 class AdminScreen extends StatefulWidget {
@@ -39,6 +40,21 @@ class _AdminScreenState extends State<AdminScreen> {
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
               child: Row(children: [
                 Expanded(child: Text(t('admin_title'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Th.cream))),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (ctx) => HomeScreen(profile: const {'trainee': 'Admin'}, onLogout: () async => Navigator.of(ctx).pop()),
+                  )),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0x33FFFFFF))),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.home_outlined, size: 15, color: Th.cream),
+                      const SizedBox(width: 4),
+                      Text(t('back_home'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Th.cream)),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 const LangButton(),
                 IconButton(onPressed: widget.onLogout, tooltip: t('logout'), icon: const Icon(Icons.logout, color: Th.muted)),
               ]),

@@ -32,19 +32,28 @@ class Glass extends StatelessWidget {
   }
 }
 
-/// Small round language switch: shows the letter of the language you will switch to (E or ع).
+/// Small round language switch (about the size of the logo): shows the letter of the language you will switch to.
 class LangButton extends StatelessWidget {
   const LangButton({super.key});
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => setLang(isAr ? 'en' : 'ar'),
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Glass(
-          radius: 22,
-          child: Center(child: Text(isAr ? 'E' : 'ع', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Th.cream, height: 1.1))),
+      child: Container(
+        width: 30,
+        height: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0x1FFFFFFF),
+          border: Border.all(color: const Color(0x3DFFFFFF)),
+        ),
+        child: Text(
+          isAr ? 'E' : 'ع',
+          textAlign: TextAlign.center,
+          textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: isAr ? 14 : 16, color: Th.cream, height: 1.0, leadingDistribution: TextLeadingDistribution.even),
         ),
       ),
     );

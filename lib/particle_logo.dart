@@ -4,18 +4,18 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// The logo assembling itself from scattered white pixels (the website's intro effect).
+/// The logo materialising from nothing: dust appears at random spots in the air, drifts together,
+/// and the real mark fades in over it. Driven by an outside animation (0..1) so the intro can sequence the rest.
 class ParticleLogo extends StatefulWidget {
+  final Animation<double> t;
   final double size;
-  const ParticleLogo({super.key, this.size = 100});
+  const ParticleLogo({super.key, required this.t, this.size = 92});
   @override
   State<ParticleLogo> createState() => _ParticleLogoState();
 }
 
-class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
-  Float32List? _target, _start;
-  Float32List? _delay;
+class _ParticleLogoState extends State<ParticleLogo> {
+  Float32List? _tg, _st, _meta; // meta: birth, delay, swirl
   int _n = 0;
 
   @override
@@ -27,40 +27,29 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
   Future<void> _load() async {
     try {
       final data = await rootBundle.load('assets/logo_white.png');
-      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 150);
-      final fr = await codec.getNextFrame();
-      final img = fr.image;
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 130);
+      final img = (await codec.getNextFrame()).image;
       final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (bd == null || !mounted) return;
-      final w = img.width, h = img.height;
-      final rnd = Random(11);
-      final tg = <double>[], st = <double>[], dl = <double>[];
-      for (var y = 0; y < h; y++) {
-        for (var x = 0; x < w; x++) {
+      final w = img.width, h = img.height, rnd = Random();
+      final tg = <double>[], st = <double>[], me = <double>[];
+      for (var y = 0; y < h; y += 2) {
+        for (var x = 0; x < w; x += 2) {
           if (bd.getUint8((y * w + x) * 4 + 3) < 150) continue;
-          tg..add((x + 0.5) / w)..add(y / h);
-          final ang = rnd.nextDouble() * 2 * pi, dist = 0.7 + rnd.nextDouble() * 2.2;
-          st..add(0.5 + cos(ang) * dist)..add(0.5 + sin(ang) * dist);
-          dl.add(rnd.nextDouble() * 0.45);
+          tg..add((x + 1) / w)..add((y + 1) / h);
+          // a random spot anywhere in a disc around the logo (not on a ring)
+          final ang = rnd.nextDouble() * 2 * pi, rad = sqrt(rnd.nextDouble()) * 1.25;
+          st..add(0.5 + cos(ang) * rad)..add(0.5 + sin(ang) * rad);
+          me..add(rnd.nextDouble() * 0.4)..add(rnd.nextDouble() * 0.25)..add((rnd.nextDouble() - 0.5) * 0.35);
         }
       }
       setState(() {
-        _n = dl.length;
-        _target = Float32List.fromList(tg);
-        _start = Float32List.fromList(st);
-        _delay = Float32List.fromList(dl);
+        _n = tg.length ~/ 2;
+        _tg = Float32List.fromList(tg);
+        _st = Float32List.fromList(st);
+        _meta = Float32List.fromList(me);
       });
-      _c.forward();
-    } catch (_) {
-      // If decoding fails, just show the plain logo.
-      if (mounted) _c.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
+    } catch (_) {}
   }
 
   @override
@@ -70,12 +59,13 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
       width: s,
       height: s,
       child: AnimatedBuilder(
-        animation: _c,
+        animation: widget.t,
         builder: (context, _) {
-          final solid = Curves.easeInOut.transform(((_c.value - 0.80) / 0.20).clamp(0.0, 1.0));
+          final t = widget.t.value;
+          final solid = Curves.easeInOut.transform(((t - 0.8) / 0.2).clamp(0.0, 1.0));
           return Stack(fit: StackFit.expand, children: [
-            if (_target == null) const SizedBox.shrink() else CustomPaint(painter: _P(this, _c.value, s, 1 - solid)),
-            Opacity(opacity: _target == null && _c.value >= 1 ? 1 : solid, child: Image.asset('assets/logo_white.png', filterQuality: FilterQuality.high)),
+            if (_tg != null) CustomPaint(painter: _P(this, t, s, 1 - solid)),
+            Opacity(opacity: _tg == null && t >= 1 ? 1 : solid, child: Image.asset('assets/logo_white.png', filterQuality: FilterQuality.high)),
           ]);
         },
       ),
@@ -90,23 +80,37 @@ class _P extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final tg = st._target, sp = st._start, dl = st._delay;
-    if (tg == null || sp == null || dl == null) return;
+    final tg = st._tg, sp = st._st, me = st._meta;
+    if (tg == null || sp == null || me == null || fade <= 0) return;
+    final soft = <Offset>[];
     final pts = Float32List(st._n * 2);
+    var k = 0;
     for (var i = 0; i < st._n; i++) {
-      final local = ((t - dl[i]) / (1 - dl[i])).clamp(0.0, 1.0);
-      final e = Curves.easeOutCubic.transform(local);
-      pts[i * 2] = (sp[i * 2] + (tg[i * 2] - sp[i * 2]) * e) * s;
-      pts[i * 2 + 1] = (sp[i * 2 + 1] + (tg[i * 2 + 1] - sp[i * 2 + 1]) * e) * s;
+      final birth = me[i * 3], delay = me[i * 3 + 1], swirl = me[i * 3 + 2];
+      final vis = ((t - birth) / 0.12).clamp(0.0, 1.0); // dust fades in at its own moment
+      if (vis <= 0) continue;
+      final m = Curves.easeInOutCubic.transform(((t - 0.32 - delay) / 0.45).clamp(0.0, 1.0));
+      var x = sp[i * 2] + (tg[i * 2] - sp[i * 2]) * m;
+      var y = sp[i * 2 + 1] + (tg[i * 2 + 1] - sp[i * 2 + 1]) * m;
+      final sw = sin(pi * m) * swirl;
+      x += -(y - 0.5) * sw;
+      y += (x - 0.5) * sw;
+      if (vis < 1) {
+        soft.add(Offset(x * s, y * s));
+      } else {
+        pts[k++] = x * s;
+        pts[k++] = y * s;
+      }
     }
     final p = Paint()
       ..color = Color.fromRGBO(255, 255, 255, fade)
       ..isAntiAlias = true
-      ..strokeWidth = s / 150 * 1.55
+      ..strokeWidth = s / 130 * 2.3
       ..strokeCap = StrokeCap.round;
-    canvas.drawRawPoints(ui.PointMode.points, pts, p);
+    if (k > 0) canvas.drawRawPoints(ui.PointMode.points, Float32List.sublistView(pts, 0, k), p);
+    if (soft.isNotEmpty) canvas.drawPoints(ui.PointMode.points, soft, Paint()..color = Color.fromRGBO(255, 255, 255, 0.4 * fade)..strokeWidth = s / 130 * 2.3..strokeCap = StrokeCap.round);
   }
 
   @override
-  bool shouldRepaint(covariant _P old) => old.t != t || old.fade != fade;
+  bool shouldRepaint(covariant _P old) => true;
 }
