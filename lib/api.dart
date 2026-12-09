@@ -91,23 +91,58 @@ class StaffSession {
   StaffSession(this.access, this.refresh, this.role, this.exp);
 }
 
-/// Email + password through Supabase Auth, then my_role (admin / trainer), like the website's staff login.
-Future<StaffSession?> staffLogin(String email, String pass) async {
+class StaffAttempt {
+  final StaffSession? ok;
+  final String? access, factor; // set when a 6-digit authenticator code is still needed
+  const StaffAttempt({this.ok, this.access, this.factor});
+}
+
+Map<String, String> get _hd => {'apikey': sbKey, 'Content-Type': 'application/json'};
+
+Future<StaffSession?> _finishStaff(Map<String, dynamic> j) async {
+  final at = j['access_token'] as String?;
+  if (at == null) return null;
+  final rr = await http.post(Uri.parse('$sbUrl/rest/v1/rpc/my_role'), headers: {..._hd, 'Authorization': 'Bearer $at'}, body: '{}');
+  if (rr.statusCode != 200) return null;
+  final role = jsonDecode(rr.body);
+  if (role != 'admin' && role != 'trainer') return null;
+  final exp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + ((j['expires_in'] as num?)?.toInt() ?? 3600);
+  final s = StaffSession(at, (j['refresh_token'] as String?) ?? '', role as String, exp);
+  await StaffStore.save(s);
+  return s;
+}
+
+/// Email + password through Supabase Auth, then my_role (admin / trainer). If the account has a verified
+/// authenticator (TOTP) factor, the caller must ask for the code and finish with [staffMfa].
+Future<StaffAttempt> staffLogin(String email, String pass) async {
   try {
-    final h = {'apikey': sbKey, 'Content-Type': 'application/json'};
-    final r = await http.post(Uri.parse('$sbUrl/auth/v1/token?grant_type=password'), headers: h, body: jsonEncode({'email': email, 'password': pass}));
-    if (r.statusCode != 200) return null;
+    final r = await http.post(Uri.parse('$sbUrl/auth/v1/token?grant_type=password'), headers: _hd, body: jsonEncode({'email': email, 'password': pass}));
+    if (r.statusCode != 200) return const StaffAttempt();
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     final at = j['access_token'] as String?;
-    if (at == null) return null;
-    final rr = await http.post(Uri.parse('$sbUrl/rest/v1/rpc/my_role'), headers: {...h, 'Authorization': 'Bearer $at'}, body: '{}');
-    if (rr.statusCode != 200) return null;
-    final role = jsonDecode(rr.body);
-    if (role != 'admin' && role != 'trainer') return null;
-    final exp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + ((j['expires_in'] as num?)?.toInt() ?? 3600);
-    final s = StaffSession(at, (j['refresh_token'] as String?) ?? '', role as String, exp);
-    await StaffStore.save(s);
-    return s;
+    if (at == null) return const StaffAttempt();
+    final u = await http.get(Uri.parse('$sbUrl/auth/v1/user'), headers: {..._hd, 'Authorization': 'Bearer $at'});
+    if (u.statusCode == 200) {
+      final fs = ((jsonDecode(u.body) as Map)['factors'] as List?) ?? [];
+      for (final f in fs) {
+        if (f is Map && f['factor_type'] == 'totp' && f['status'] == 'verified') return StaffAttempt(access: at, factor: '${f['id']}');
+      }
+    }
+    return StaffAttempt(ok: await _finishStaff(j));
+  } catch (_) {
+    return const StaffAttempt();
+  }
+}
+
+Future<StaffSession?> staffMfa(String access, String factor, String code) async {
+  try {
+    final h = {..._hd, 'Authorization': 'Bearer $access'};
+    final c = await http.post(Uri.parse('$sbUrl/auth/v1/factors/$factor/challenge'), headers: h, body: '{}');
+    if (c.statusCode != 200) return null;
+    final cid = (jsonDecode(c.body) as Map)['id'];
+    final v = await http.post(Uri.parse('$sbUrl/auth/v1/factors/$factor/verify'), headers: h, body: jsonEncode({'challenge_id': cid, 'code': code}));
+    if (v.statusCode != 200) return null;
+    return _finishStaff(jsonDecode(v.body) as Map<String, dynamic>);
   } catch (_) {
     return null;
   }

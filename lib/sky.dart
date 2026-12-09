@@ -87,14 +87,13 @@ class _SkyPainter extends CustomPainter {
       final head = start + m.dir * (size.width * 1.25 * p);
       final env = (p / 0.06).clamp(0.0, 1.0);
       final tail = head - m.dir * 64;
-      canvas.drawLine(
-        tail,
-        head,
-        Paint()
-          ..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env)]).createShader(Rect.fromPoints(tail, head))
-          ..strokeWidth = 1.6
-          ..strokeCap = StrokeCap.round,
-      );
+      final nrm = Offset(-m.dir.dy, m.dir.dx);
+      final path = Path()
+        ..moveTo(head.dx + nrm.dx * 1.5, head.dy + nrm.dy * 1.5)
+        ..lineTo(tail.dx, tail.dy)
+        ..lineTo(head.dx - nrm.dx * 1.5, head.dy - nrm.dy * 1.5)
+        ..close();
+      canvas.drawPath(path, Paint()..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env)]).createShader(Rect.fromPoints(tail, head)));
       break;
     }
   }

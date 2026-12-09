@@ -71,6 +71,35 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     await _veil.reverse();
   }
 
+  Future<String?> _askCode() {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF141416),
+        title: Text(t('mfa_title'), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(t('mfa_sub'), style: const TextStyle(color: Th.muted, fontSize: 14)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: c,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            maxLength: 6,
+            style: const TextStyle(color: Th.cream, fontSize: 26, letterSpacing: 8, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(counterText: '', hintText: '000000', hintStyle: TextStyle(color: Color(0x55ECE8DF))),
+            onChanged: (v) {
+              final d = v.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}').replaceAll(RegExp(r'\D'), '');
+              if (d.length == 6) Navigator.of(ctx).pop(d);
+            },
+          ),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(t('close'), style: const TextStyle(color: Th.muted)))],
+      ),
+    );
+  }
+
   Future<void> _celebrate() async {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -99,9 +128,29 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       _err = '';
     });
     // staff (admin / trainer) are checked first with their email; everyone else is a trainee
-    final st = await staffLogin(u.contains('@') ? u : '$u@thabit.com', p);
+    final sa = await staffLogin(u.contains('@') ? u : '$u@thabit.com', p);
     if (!mounted) return;
-    if (st != null) {
+    if (sa.factor != null) {
+      final code = await _askCode();
+      if (!mounted) return;
+      if (code == null) {
+        setState(() => _busy = false);
+        return;
+      }
+      final st = await staffMfa(sa.access!, sa.factor!, code);
+      if (!mounted) return;
+      if (st != null) {
+        await _celebrate();
+        if (mounted) widget.onDone();
+      } else {
+        setState(() {
+          _busy = false;
+          _err = 'bad_code';
+        });
+      }
+      return;
+    }
+    if (sa.ok != null) {
       await _celebrate();
       if (mounted) widget.onDone();
       return;
@@ -422,7 +471,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.4.3', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.4.4', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );
@@ -437,18 +486,20 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         final d = _done.value;
         double sg(double a, double b) => Curves.easeInOutCubic.transform(((d - a) / (b - a)).clamp(0.0, 1.0));
         final notUs = sg(0, 0.15), f1 = sg(0.1, 0.38), f2 = sg(0.18, 0.46), up = sg(0.28, 0.55), card = sg(0.6, 0.88), chk = sg(0.82, 1.0);
-        Widget fold(double f, Widget c) => Opacity(opacity: (1 - f).clamp(0.0, 1.0), child: Transform.scale(scaleX: max(0.001, 1 - f), alignment: Alignment.centerRight, child: c));
+        Widget fold(double f, Widget c) => !_ok ? c : Opacity(opacity: (1 - f).clamp(0.0, 1.0), child: Transform.scale(scaleX: max(0.001, 1 - f), alignment: Alignment.centerRight, child: c));
         return Stack(alignment: Alignment.center, children: [
-          Opacity(
-            opacity: (1 - card).clamp(0.0, 1.0),
-            child: SingleChildScrollView(
+          _wrapOp(
+            _ok,
+            (1 - card).clamp(0.0, 1.0),
+            SingleChildScrollView(
               physics: _ok ? const NeverScrollableScrollPhysics() : null,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const SizedBox(height: 14),
-                Transform.scale(
-                  scaleX: max(0.001, 1 - card * 0.7),
-                  scaleY: max(0.001, 1 - card),
-                  child: Glass(
+                _wrapScale(
+                  _ok,
+                  max(0.001, 1 - card * 0.7),
+                  max(0.001, 1 - card),
+                  Glass(
                     radius: 30,
                     padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -474,9 +525,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                   ),
                 ),
                 const SizedBox(height: 14),
-                Opacity(
-                  opacity: 1 - notUs,
-                  child: Transform.translate(
+                _wrapOp(
+                  _ok,
+                  1 - notUs,
+                  Transform.translate(
                     offset: Offset(0, 70 * notUs),
                     child: Glass(
                       radius: 30,
@@ -590,3 +642,6 @@ class _NoClip extends CustomClipper<Rect> {
   @override
   bool shouldReclip(covariant CustomClipper<Rect> old) => false;
 }
+
+Widget _wrapOp(bool on, double o, Widget c) => on ? Opacity(opacity: o, child: c) : c;
+Widget _wrapScale(bool on, double sx, double sy, Widget c) => on ? Transform.scale(scaleX: sx, scaleY: sy, child: c) : c;

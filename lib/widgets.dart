@@ -37,6 +37,10 @@ class LangButton extends StatelessWidget {
   const LangButton({super.key});
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(valueListenable: lang, builder: (context, _, __) => _btn());
+  }
+
+  Widget _btn() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setLang(isAr ? 'en' : 'ar'),
