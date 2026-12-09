@@ -8,6 +8,7 @@ import '../sky.dart';
 import '../eye.dart';
 import '../review_deck.dart';
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
 
@@ -30,6 +31,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 4400))..forward();
   late final AnimationController _veil = AnimationController(vsync: this, duration: const Duration(milliseconds: 650), reverseDuration: const Duration(milliseconds: 500));
   final ValueNotifier<String> _hint = ValueNotifier<String>('');
+  late final AnimationController _done = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+  bool _ok = false;
   bool _deckOpen = false;
   bool _alive = true;
 
@@ -68,6 +71,16 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     await _veil.reverse();
   }
 
+  Future<void> _celebrate() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _ok = true;
+      _busy = false;
+    });
+    await _done.forward();
+    await Future.delayed(const Duration(milliseconds: 400));
+  }
+
   Future<void> _openDeck() async {
     FocusScope.of(context).unfocus();
     setState(() => _deckOpen = true);
@@ -89,14 +102,16 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     final st = await staffLogin(u.contains('@') ? u : '$u@thabit.com', p);
     if (!mounted) return;
     if (st != null) {
-      widget.onDone();
+      await _celebrate();
+      if (mounted) widget.onDone();
       return;
     }
     final r = await login(u, p);
     if (!mounted) return;
     if (r.ok) {
       await Session.save(r.token, r.profile);
-      widget.onDone();
+      await _celebrate();
+      if (mounted) widget.onDone();
     } else {
       setState(() {
         _busy = false;
@@ -110,6 +125,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     _alive = false;
     _hint.dispose();
     _intro.dispose();
+    _done.dispose();
     _veil.dispose();
     _deb?.cancel();
     _freshT?.cancel();
@@ -248,26 +264,40 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     );
   }
 
+  static const _us = TextStyle(color: Th.cream, fontSize: 16);
+
   Widget _userFieldAnimated() {
     return ValueListenableBuilder<String>(
       valueListenable: _hint,
       builder: (context, h, _) {
         final found = _ustate == 2;
-        return TextField(
+        final base = (Theme.of(context).textTheme.bodyLarge ?? const TextStyle()).merge(_us);
+        final tp = TextPainter(text: TextSpan(text: _u.text, style: base), textDirection: TextDirection.ltr)..layout();
+        final field = TextField(
           controller: _u,
           autofillHints: const [AutofillHints.username],
           textInputAction: TextInputAction.next,
           keyboardType: TextInputType.emailAddress,
           textDirection: TextDirection.ltr,
-          textAlign: TextAlign.start,
+          textAlign: TextAlign.left,
           autocorrect: false,
           enableSuggestions: false,
           showCursor: false,
           onChanged: _onUser,
           onSubmitted: (_) => _pf.requestFocus(),
-          style: const TextStyle(color: Th.cream, fontSize: 16),
-          decoration: _dec(h.isEmpty ? ' ' : h, suffixText: found ? '@thabit.com' : null, border: found ? const Color(0xFF4ADE80) : null).copyWith(hintTextDirection: TextDirection.ltr),
+          style: _us,
+          decoration: _dec(h.isEmpty ? ' ' : h, border: found ? const Color(0xFF4ADE80) : null).copyWith(hintTextDirection: TextDirection.ltr, contentPadding: const EdgeInsets.fromLTRB(22, 22, 22, 22)),
         );
+        return Stack(children: [
+          field,
+          if (found)
+            Positioned(
+              left: 22 + tp.width,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(child: Align(alignment: Alignment.centerLeft, child: Text('@thabit.com', textDirection: TextDirection.ltr, style: base.copyWith(color: const Color(0xFF4ADE80), fontWeight: FontWeight.w700)))),
+            ),
+        ]);
       },
     );
   }
@@ -294,14 +324,15 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         onSubmitted: (_) => _go(),
         onChanged: _onPass,
         style: _pw.copyWith(color: Colors.transparent),
-        decoration: _dec(t('pass')).copyWith(contentPadding: const EdgeInsets.fromLTRB(22, 22, 58, 22)),
+        decoration: _dec(t('pass')).copyWith(contentPadding: const EdgeInsets.fromLTRB(66, 22, 22, 22)).copyWith(hintText: ''),
       ),
+      if (txt.isEmpty) Positioned.fill(child: IgnorePointer(child: Align(alignment: AlignmentDirectional.centerEnd, child: Padding(padding: const EdgeInsets.only(right: 22, left: 66), child: Text(t('pass'), style: const TextStyle(color: Color(0x99ECE8DF), fontSize: 16)))))),
       Positioned.fill(
         child: IgnorePointer(
           child: Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: const EdgeInsets.only(left: 22),
+              padding: const EdgeInsets.only(left: 66),
               child: ClipRect(
                 clipper: _NoClip(),
                 child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
@@ -321,7 +352,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
           ),
         ),
       ),
-      PositionedDirectional(end: 0, top: 0, bottom: 0, child: Align(alignment: Alignment.centerRight, child: EyeButton(shown: _show, enabled: txt.isNotEmpty, onTap: _toggleEye))),
+      Positioned(left: 4, top: 0, bottom: 0, child: Align(alignment: Alignment.centerLeft, child: EyeButton(shown: _show, enabled: txt.isNotEmpty, onTap: _toggleEye))),
     ]);
   }
 
@@ -391,7 +422,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.4.2', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.4.3', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );
@@ -400,53 +431,98 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   }
 
   Widget _loginView() {
-    return SingleChildScrollView(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SizedBox(height: 14),
-        Glass(
-          radius: 30,
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(t('login_title'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
-            const SizedBox(height: 8),
-            Text(t('login_sub'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Color(0xB3ECE8DF))),
-            const SizedBox(height: 26),
-            _userFieldAnimated(),
-            const SizedBox(height: 16),
-            _passBlurred(),
-            if (_err.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(t(_err), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF8A8A), fontSize: 13.5)),
-            ],
-            const SizedBox(height: 18),
-            CreamButton(text: t('enter'), onTap: _go, busy: _busy),
-          ]),
-        ),
-        const SizedBox(height: 14),
-        Glass(
-          radius: 30,
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-          child: Column(children: [
-            Text(t('not_us'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white)),
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(child: CreamButton(text: t('be_us'), onTap: _soon, height: 54)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: GestureDetector(
-                  onTap: _soon,
+    return AnimatedBuilder(
+      animation: _done,
+      builder: (context, _) {
+        final d = _done.value;
+        double sg(double a, double b) => Curves.easeInOutCubic.transform(((d - a) / (b - a)).clamp(0.0, 1.0));
+        final notUs = sg(0, 0.15), f1 = sg(0.1, 0.38), f2 = sg(0.18, 0.46), up = sg(0.28, 0.55), card = sg(0.6, 0.88), chk = sg(0.82, 1.0);
+        Widget fold(double f, Widget c) => Opacity(opacity: (1 - f).clamp(0.0, 1.0), child: Transform.scale(scaleX: max(0.001, 1 - f), alignment: Alignment.centerRight, child: c));
+        return Stack(alignment: Alignment.center, children: [
+          Opacity(
+            opacity: (1 - card).clamp(0.0, 1.0),
+            child: SingleChildScrollView(
+              physics: _ok ? const NeverScrollableScrollPhysics() : null,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const SizedBox(height: 14),
+                Transform.scale(
+                  scaleX: max(0.001, 1 - card * 0.7),
+                  scaleY: max(0.001, 1 - card),
                   child: Glass(
-                    radius: 22,
-                    padding: const EdgeInsets.symmetric(vertical: 17),
-                    child: Text(t('peek'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Th.cream)),
+                    radius: 30,
+                    padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Transform.translate(
+                        offset: Offset(0, -150 * up),
+                        child: Column(children: [
+                          Text(t('login_title'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
+                          const SizedBox(height: 8),
+                          Text(t('login_sub'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Color(0xB3ECE8DF))),
+                        ]),
+                      ),
+                      const SizedBox(height: 26),
+                      IgnorePointer(ignoring: _ok, child: fold(f1, _userFieldAnimated())),
+                      const SizedBox(height: 16),
+                      IgnorePointer(ignoring: _ok, child: fold(f2, _passBlurred())),
+                      if (_err.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(t(_err), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF8A8A), fontSize: 13.5)),
+                      ],
+                      const SizedBox(height: 18),
+                      Transform.translate(offset: Offset(0, 150 * up), child: CreamButton(text: t('enter'), onTap: _ok ? null : _go, busy: _busy)),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Opacity(
+                  opacity: 1 - notUs,
+                  child: Transform.translate(
+                    offset: Offset(0, 70 * notUs),
+                    child: Glass(
+                      radius: 30,
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                      child: Column(children: [
+                        Text(t('not_us'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white)),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(child: CreamButton(text: t('be_us'), onTap: _soon, height: 54)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _soon,
+                              child: Glass(
+                                radius: 22,
+                                padding: const EdgeInsets.symmetric(vertical: 17),
+                                child: Text(t('peek'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Th.cream)),
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ]),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 70),
+              ]),
+            ),
+          ),
+          if (chk > 0)
+            IgnorePointer(
+              child: Opacity(
+                opacity: chk,
+                child: Transform.scale(
+                  scale: 0.5 + 0.5 * Curves.elasticOut.transform(chk),
+                  child: Container(
+                    width: 104,
+                    height: 104,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x2622C55E), border: Border.all(color: const Color(0xFF4ADE80), width: 2.5), boxShadow: const [BoxShadow(color: Color(0x6622C55E), blurRadius: 30)]),
+                    child: const Icon(Icons.check_rounded, color: Color(0xFF4ADE80), size: 64),
                   ),
                 ),
               ),
-            ]),
-          ]),
-        ),
-        const SizedBox(height: 70),
-      ]),
+            ),
+        ]);
+      },
     );
   }
 
@@ -482,7 +558,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
               ),
             ]),
           ),
-          if (!_splash && MediaQuery.of(context).viewInsets.bottom == 0)
+          if (!_splash && !_ok && MediaQuery.of(context).viewInsets.bottom == 0)
             Positioned(left: 0, right: 0, bottom: 0, height: 280, child: ReviewSliver(onTap: _openDeck, hidden: _deckOpen)),
           AnimatedBuilder(
             animation: _veil,

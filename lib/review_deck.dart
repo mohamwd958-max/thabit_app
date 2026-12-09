@@ -114,7 +114,7 @@ class _Deck extends StatefulWidget {
 
 class _DeckState extends State<_Deck> with TickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900))..forward();
-  late final AnimationController _z = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
+  late final AnimationController _z = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
   List<Map<String, dynamic>> _r = [];
   int _sel = -1, _top = -1;
   final Map<int, Offset> _off = {};
@@ -203,29 +203,29 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
     final v = _c.value;
     final g = Curves.easeOutCubic.transform(_seg(v, 0.0, 0.35));
     final f = Curves.easeInOutCubic.transform(_seg(v, 0.3, 1.0));
-    final z = Curves.easeInOutCubic.transform(_z.value);
-    final cx = W / 2, cy = H * 0.7;
-    final cw = min(104.0, W * 0.28), ch = cw / _ratio;
-    final R = W * 0.5;
-    final ang = (-135 + 90 * (i / max(1, n - 1))) * pi / 180;
-    final ax = cx + cos(ang) * R, ay = cy + sin(ang) * R;
+    final cx = W / 2, cy = H * 0.74;
+    final cw = min(100.0, W * 0.27), ch = cw / _ratio;
+    final span = W * 0.64;
+    final ax = n <= 1 ? cx : cx - span / 2 + span * i / (n - 1), ay = cy;
     final sx = cx, sy = H + ch;
     final off = _off[i] ?? Offset.zero;
     var x = sx + (ax - sx) * f, y = sy + (ay - sy) * f;
-    var rot = (ang + pi / 2) * f;
+    var rot = 0.0;
     x += off.dx * g;
     y += off.dy * g;
     var w = cw, h = ch;
     final sel = i == _sel;
+    final zw0 = min(W - 56, 290.0), zh0 = min(zw0 / _ratio, H * 0.68);
+    var angle = 0.0;
     if (sel) {
-      final zw = min(W - 56, 290.0), zh = min(zw / _ratio, H * 0.68);
-      x += (cx - x) * z;
-      y += (H * 0.46 - y) * z;
-      rot *= (1 - z);
-      w = cw + (zw - cw) * z;
-      h = ch + (zh - ch) * z;
+      final zr = _z.value;
+      final m = Curves.easeInOutCubic.transform(_seg(zr, 0.0, 0.6));
+      x += (cx - x) * m;
+      y += (H * 0.46 - y) * m;
+      w = cw + (zw0 - cw) * m;
+      h = ch + (zh0 - ch) * m;
+      angle = pi * Curves.easeInOutCubic.transform(_seg(zr, 0.62, 1.0));
     }
-    final angle = sel ? pi * _seg(z, 0.45, 1.0) : 0.0;
     final face = angle > pi / 2;
     final read = _read.contains(i);
     return Positioned(
@@ -261,7 +261,7 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
             ..rotateZ(rot)
             ..rotateY(angle),
           child: face
-              ? Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(pi), child: _face(_r[i], z > 0.7))
+              ? Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(pi), child: FittedBox(fit: BoxFit.fill, child: SizedBox(width: 290, height: 290 / _ratio, child: _face(_r[i], true))))
               : Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
