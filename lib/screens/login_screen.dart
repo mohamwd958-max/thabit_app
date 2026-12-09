@@ -119,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      const Text('v0.3.1', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+      const Text('v0.3.2', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
       const SizedBox(height: 14),
     ]);
   }

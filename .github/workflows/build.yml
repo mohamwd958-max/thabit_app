@@ -43,6 +43,8 @@ jobs:
           open(p,'w').write(s)
           PY
           sed -i 's#<title>[^<]*</title>#<title>Thabit</title>#' web/index.html || true
+      - name: Updater install provider + file paths (without this the app crashes when the update finishes)
+        run: python3 ci/ota_manifest.py
       - name: Enable core library desugaring (needed by the updater plugin)
         run: python3 ci/desugar.py
       - name: Fixed test signing key (so each new APK installs over the previous one)
