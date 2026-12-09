@@ -27,7 +27,7 @@ class _SkyState extends State<Sky> with SingleTickerProviderStateMixin {
       final dirX = r.nextBool() ? 1.0 : -1.0;
       final dy = -0.15 + r.nextDouble() * 0.85; // some rise a little, most fall, always from the high sky
       final v = Offset(dirX, dy);
-      _meteors.add(_Meteor(at, 2.4 + r.nextDouble() * 0.8, r.nextDouble(), 0.05 + r.nextDouble() * 0.2, v / v.distance));
+      _meteors.add(_Meteor(at, 3.4 + r.nextDouble() * 0.8, r.nextDouble(), 0.05 + r.nextDouble() * 0.2, v / v.distance));
       at += 22 + r.nextDouble() * 16;
     }
     _tk = createTicker((d) => _t.value = d.inMicroseconds / 1e6)..start();
@@ -82,18 +82,19 @@ class _SkyPainter extends CustomPainter {
       if (lt < 0) break;
       if (lt > m.dur) continue;
       final p = lt / m.dur;
-      final start = Offset(size.width * (0.12 + m.x * 0.76), size.height * (0.03 + m.y * 0.28));
-      final travel = size.width * 0.34;
-      final head = start + m.dir * (travel * Curves.easeOut.transform(p) * 0.85 + travel * p * 0.15);
-      final env = pow(sin(pi * p), 0.6).toDouble().clamp(0.0, 1.0);
-      final tail = head - m.dir * (46 + 10 * env);
-      final tailPaint = Paint()
-        ..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env)]).createShader(Rect.fromPoints(tail, head))
-        ..strokeWidth = 1.7
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(tail, head, tailPaint);
-      canvas.drawCircle(head, 4.5, Paint()..color = Color.fromRGBO(255, 248, 230, 0.55 * env)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(head, 1.9, Paint()..color = Color.fromRGBO(255, 255, 255, env));
+      final sx = m.dir.dx > 0 ? -size.width * 0.05 : size.width * 1.05;
+      final start = Offset(sx + m.x * size.width * 0.3 * m.dir.dx, size.height * (0.03 + m.y * 0.26));
+      final head = start + m.dir * (size.width * 1.25 * p);
+      final env = (p / 0.06).clamp(0.0, 1.0);
+      final tail = head - m.dir * 64;
+      canvas.drawLine(
+        tail,
+        head,
+        Paint()
+          ..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env)]).createShader(Rect.fromPoints(tail, head))
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round,
+      );
       break;
     }
   }

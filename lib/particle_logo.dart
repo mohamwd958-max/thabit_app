@@ -33,14 +33,13 @@ class _ParticleLogoState extends State<ParticleLogo> {
       if (bd == null || !mounted) return;
       final w = img.width, h = img.height, rnd = Random();
       final tg = <double>[], st = <double>[], me = <double>[];
-      for (var y = 0; y < h; y += 2) {
-        for (var x = 0; x < w; x += 2) {
+      for (var y = 0; y < h; y += 3) {
+        for (var x = 0; x < w; x += 3) {
           if (bd.getUint8((y * w + x) * 4 + 3) < 150) continue;
           tg..add((x + 1) / w)..add((y + 1) / h);
           // a random spot anywhere in a disc around the logo (not on a ring)
-          final ang = rnd.nextDouble() * 2 * pi, rad = sqrt(rnd.nextDouble()) * 1.25;
-          st..add(0.5 + cos(ang) * rad)..add(0.5 + sin(ang) * rad);
-          me..add(rnd.nextDouble() * 0.4)..add(rnd.nextDouble() * 0.25)..add((rnd.nextDouble() - 0.5) * 0.35);
+          st..add(-0.4 + rnd.nextDouble() * 1.8)..add(-0.5 + rnd.nextDouble() * 2.0);
+          me..add(rnd.nextDouble() * 0.4)..add(rnd.nextDouble() * 0.25)..add(0.0);
         }
       }
       setState(() {
@@ -103,12 +102,12 @@ class _P extends CustomPainter {
       }
     }
     final p = Paint()
-      ..color = Color.fromRGBO(255, 255, 255, fade)
+      ..color = Color.fromRGBO(255, 255, 255, 0.6 * fade)
       ..isAntiAlias = true
-      ..strokeWidth = s / 130 * 2.3
+      ..strokeWidth = s / 130 * 1.7
       ..strokeCap = StrokeCap.round;
     if (k > 0) canvas.drawRawPoints(ui.PointMode.points, Float32List.sublistView(pts, 0, k), p);
-    if (soft.isNotEmpty) canvas.drawPoints(ui.PointMode.points, soft, Paint()..color = Color.fromRGBO(255, 255, 255, 0.4 * fade)..strokeWidth = s / 130 * 2.3..strokeCap = StrokeCap.round);
+    if (soft.isNotEmpty) canvas.drawPoints(ui.PointMode.points, soft, Paint()..color = Color.fromRGBO(255, 255, 255, 0.25 * fade)..strokeWidth = s / 130 * 1.7..strokeCap = StrokeCap.round);
   }
 
   @override

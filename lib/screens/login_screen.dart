@@ -8,6 +8,7 @@ import '../sky.dart';
 import '../eye.dart';
 import '../review_deck.dart';
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
 
 /// Screen 1: the website's welcome splash, then the login card (same background, glass, cream button).
@@ -26,7 +27,6 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   int _ustate = 0; // 0 idle, 2 found
   Timer? _deb;
   final _pf = FocusNode();
-  late final AnimationController _blur = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 4400))..forward();
   late final AnimationController _veil = AnimationController(vsync: this, duration: const Duration(milliseconds: 650), reverseDuration: const Duration(milliseconds: 500));
   final ValueNotifier<String> _hint = ValueNotifier<String>('');
@@ -112,7 +112,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     _intro.dispose();
     _veil.dispose();
     _deb?.cancel();
-    _blur.dispose();
+    _freshT?.cancel();
+    _revT?.cancel();
     _pf.dispose();
     _u.dispose();
     _p.dispose();
@@ -134,13 +135,59 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     });
   }
 
-  void _toggleEye() {
-    setState(() => _show = !_show);
-    if (_show) {
-      _blur.forward(from: 0);
-    } else {
-      _blur.reverse();
+  int _fresh = -1, _revealed = 0, _prevLen = 0;
+  Timer? _freshT, _revT;
+  late final _fmt = TextInputFormatter.withFunction((o, n) {
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(n.text)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _err = 'pw_en');
+      });
+      return o;
     }
+    return n;
+  });
+
+  void _onPass(String v) {
+    final n = v.length;
+    if (n > _prevLen) {
+      _fresh = n - 1;
+      _freshT?.cancel();
+      _freshT = Timer(const Duration(milliseconds: 650), () {
+        if (mounted) setState(() => _fresh = -1);
+      });
+      if (_show) _revealed = n;
+    } else {
+      _revealed = _revealed.clamp(0, n);
+      _fresh = -1;
+    }
+    if (n == 0) {
+      _show = false;
+      _revealed = 0;
+    }
+    _prevLen = n;
+    setState(() {
+      if (_err == 'pw_en') _err = '';
+    });
+  }
+
+  void _toggleEye() {
+    if (_p.text.isEmpty) return;
+    _revT?.cancel();
+    if (_show) {
+      setState(() {
+        _show = false;
+        _revealed = 0;
+      });
+      return;
+    }
+    setState(() => _show = true);
+    _revT = Timer.periodic(const Duration(milliseconds: 38), (tm) {
+      if (!mounted || _revealed >= _p.text.length) {
+        tm.cancel();
+        return;
+      }
+      setState(() => _revealed++);
+    });
   }
 
   void _soon() => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('soon'))));
@@ -225,47 +272,57 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     );
   }
 
-  /// Blur only the typed text, not the field border: the TextField is rendered twice would be heavy,
-  /// so the whole field is blurred through a clip-free ImageFiltered and the decoration is drawn above it.
-  Widget _passBlurred() {
-    return AnimatedBuilder(
-      animation: _blur,
-      builder: (context, child) {
-        const steps = [8.0, 6.0, 4.5, 3.0, 2.0, 1.0, 0.0];
-        final v = _blur.value; // 0 hidden .. 1 clear
-        final idx = (v * (steps.length - 1)).round();
-        final sigma = _p.text.isEmpty ? 0.0 : steps[steps.length - 1 - idx];
-        return Stack(children: [
-          // text layer (blurred)
-          ImageFiltered(
-            enabled: sigma > 0.01,
-            imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-            child: _passText(),
-          ),
-          // border + eye above, no blur
-          Positioned.fill(child: IgnorePointer(child: Container(decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x2EFFFFFF)))))),
-          PositionedDirectional(end: 4, top: 0, bottom: 0, child: EyeButton(shown: _show, enabled: _p.text.isNotEmpty, onTap: _toggleEye)),
-        ]);
-      },
-    );
-  }
+  static const _pw = TextStyle(fontFamily: 'monospace', fontSize: 17, letterSpacing: 1.2, color: Th.cream, fontWeight: FontWeight.w600);
 
-  Widget _passText() {
-    return TextField(
-      controller: _p,
-      focusNode: _pf,
-      autofillHints: const [AutofillHints.password],
-      textInputAction: TextInputAction.done,
-      keyboardType: TextInputType.visiblePassword,
-      textDirection: TextDirection.ltr,
-      textAlign: TextAlign.start,
-      autocorrect: false,
-      enableSuggestions: false,
-      onSubmitted: (_) => _go(),
-      onChanged: (_) => setState(() {}),
-      style: const TextStyle(color: Th.cream, fontSize: 17, letterSpacing: 1.2),
-      decoration: _dec(t('pass')).copyWith(contentPadding: const EdgeInsetsDirectional.fromSTEB(22, 22, 58, 22)),
-    );
+  /// The field itself is transparent text; each typed character is drawn above it and blurred on its own.
+  /// A new character shows for a moment, then melts into blur. The eye clears the blur left to right.
+  Widget _passBlurred() {
+    final txt = _p.text;
+    return Stack(children: [
+      TextField(
+        controller: _p,
+        focusNode: _pf,
+        autofillHints: const [AutofillHints.password],
+        textInputAction: TextInputAction.done,
+        keyboardType: TextInputType.visiblePassword,
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.left,
+        autocorrect: false,
+        enableSuggestions: false,
+        cursorColor: Th.cream,
+        inputFormatters: [_fmt],
+        onSubmitted: (_) => _go(),
+        onChanged: _onPass,
+        style: _pw.copyWith(color: Colors.transparent),
+        decoration: _dec(t('pass')).copyWith(contentPadding: const EdgeInsets.fromLTRB(22, 22, 58, 22)),
+      ),
+      Positioned.fill(
+        child: IgnorePointer(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 22),
+              child: ClipRect(
+                clipper: _NoClip(),
+                child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
+                  for (var i = 0; i < txt.length; i++)
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: (i == _fresh || (_show && i < _revealed)) ? 0 : 11),
+                      duration: Duration(milliseconds: (_show ? 160 : 240)),
+                      builder: (c, sg, _) => ImageFiltered(
+                        enabled: sg > 0.05,
+                        imageFilter: ui.ImageFilter.blur(sigmaX: sg, sigmaY: sg, tileMode: TileMode.decal),
+                        child: Opacity(opacity: sg > 6 ? 0.8 : 1, child: Text(txt[i], style: _pw)),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+      PositionedDirectional(end: 0, top: 0, bottom: 0, child: Align(alignment: Alignment.centerRight, child: EyeButton(shown: _show, enabled: txt.isNotEmpty, onTap: _toggleEye))),
+    ]);
   }
 
   Widget _splashView() {
@@ -279,12 +336,17 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         final welcome = Curves.easeOut.transform(seg(0.04, 0.2));
         final divH = 62.0 * Curves.easeOut.transform(seg(0.46, 0.58));
         final wm = Curves.easeInOutCubic.transform(seg(0.57, 0.82));
-        final slog = Curves.easeOut.transform(seg(0.8, 0.94));
-        final btn = Curves.easeOut.transform(seg(0.86, 1.0));
+        final slog = Curves.easeOutCubic.transform(seg(0.84, 1.0));
+        final btn = Curves.easeOut.transform(seg(0.9, 1.0));
         final wordmark = isAr
             ? Image.asset('assets/wordmark_ar.png', height: 62, filterQuality: FilterQuality.high)
             : const Text('Thabit', style: TextStyle(fontSize: 46, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 22, color: Colors.black), Shadow(blurRadius: 5, color: Colors.black87)]));
-        return Column(children: [
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_intro.value < 1) _intro.value = 1;
+          },
+          child: Column(children: [
           const Spacer(flex: 5),
           Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
             Positioned.fill(child: Transform.scale(scale: 1.6, child: const DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [Color(0x99000000), Color(0x00000000)], stops: [0.2, 1]))))),
@@ -298,19 +360,19 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                   Container(
                     width: 1.8,
                     height: divH,
-                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    margin: const EdgeInsets.only(left: 16),
                     decoration: const BoxDecoration(color: white, boxShadow: [BoxShadow(color: Color(0x66FFFFFF), blurRadius: 6)]),
                   ),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: ClipRect(child: Align(alignment: Alignment.centerLeft, widthFactor: wm, child: wordmark)),
+                      child: ClipRect(child: Align(alignment: Alignment.centerLeft, child: FractionalTranslation(translation: Offset(-(1 - wm), 0), child: Padding(padding: const EdgeInsets.only(left: 16), child: wordmark)))),
                     ),
                   ),
                 ]),
               ),
               const SizedBox(height: 19),
-              Opacity(opacity: slog, child: Text(t('slogan'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white, shadows: sh))),
+              Opacity(opacity: slog, child: Transform.translate(offset: Offset(0, 16 * (1 - slog)), child: Text(t('slogan'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white, shadows: sh)))),
             ]),
           ]),
           const Spacer(flex: 6),
@@ -329,9 +391,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.4.1', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.4.2', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
-        ]);
+        ]),
+        );
       },
     );
   }
@@ -420,7 +483,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ]),
           ),
           if (!_splash && MediaQuery.of(context).viewInsets.bottom == 0)
-            Positioned(left: 0, right: 0, bottom: 0, height: 360, child: ReviewSliver(onTap: _openDeck, hidden: _deckOpen)),
+            Positioned(left: 0, right: 0, bottom: 0, height: 280, child: ReviewSliver(onTap: _openDeck, hidden: _deckOpen)),
           AnimatedBuilder(
             animation: _veil,
             builder: (context, _) {
@@ -443,4 +506,11 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       ),
     );
   }
+}
+
+class _NoClip extends CustomClipper<Rect> {
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(-200, -200, size.width + 400, size.height + 400);
+  @override
+  bool shouldReclip(covariant CustomClipper<Rect> old) => false;
 }

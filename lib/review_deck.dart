@@ -49,12 +49,12 @@ class _ReviewSliverState extends State<ReviewSliver> with TickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    const w = 250.0, h = w / _ratio, show = 40.0;
+    const w = 190.0, h = w / _ratio, show = 36.0;
     return AnimatedBuilder(
       animation: Listenable.merge([_rise, _pulse]),
       builder: (context, _) {
         final r = Curves.easeOutCubic.transform(_rise.value);
-        final bob = sin(_pulse.value * pi) * 4 * _rise.value;
+        final bob = -Curves.easeInOut.transform(_pulse.value) * 16 * _rise.value;
         final dy = h - (show * r) + bob - (r < 1 ? 0 : 0);
         return Center(child: Opacity(
           opacity: widget.hidden ? 0 : 1,
@@ -77,7 +77,11 @@ class _ReviewSliverState extends State<ReviewSliver> with TickerProviderStateMix
                       alignment: Alignment.topCenter,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 9),
-                        child: Text('✦  ${t('reviews')}  ✦', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 6, color: Colors.black)])),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                          decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(10)),
+                          child: Text(t('reviews'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Th.cream)),
+                        ),
                       ),
                     ),
                   ]),
@@ -109,10 +113,12 @@ class _Deck extends StatefulWidget {
 }
 
 class _DeckState extends State<_Deck> with TickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 5200))..forward();
-  late final AnimationController _z = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900))..forward();
+  late final AnimationController _z = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
   List<Map<String, dynamic>> _r = [];
-  int _sel = -1;
+  int _sel = -1, _top = -1;
+  final Map<int, Offset> _off = {};
+  final Set<int> _gone = {}, _read = {};
 
   @override
   void initState() {
@@ -131,14 +137,22 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
 
   double _seg(double v, double a, double b) => ((v - a) / (b - a)).clamp(0.0, 1.0);
 
-  Future<void> _tap(int i) async {
-    if (_c.value < 0.95) return;
-    if (_sel == i) {
+  Future<void> _select(int i) async {
+    if (_sel != -1 || _c.value < 0.9) return;
+    setState(() {
+      _sel = i;
+      _top = i;
+      _read.add(i);
+    });
+    await _z.forward(from: 0);
+  }
+
+  Future<void> _bgTap() async {
+    if (_sel >= 0) {
       await _z.reverse();
       if (mounted) setState(() => _sel = -1);
-    } else if (_sel == -1) {
-      setState(() => _sel = i);
-      _z.forward(from: 0);
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
@@ -149,35 +163,28 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
       backgroundColor: Colors.transparent,
       body: LayoutBuilder(builder: (context, bc) {
         final W = bc.maxWidth, H = bc.maxHeight;
-        final cx = W / 2, cy = H / 2;
-        final cw = min(132.0, W * 0.36), ch = cw / _ratio;
-        final R = min(W, H) * 0.29;
-        final zw = min(W - 36, 320.0), zh = min(zw / _ratio, H - 120);
         return Stack(children: [
-          Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _sel >= 0 ? _tap(_sel) : null)),
+          Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _bgTap)),
           AnimatedBuilder(
             animation: Listenable.merge([_c, _z]),
             builder: (context, _) {
-              final v = _c.value;
-              final g = Curves.easeOutCubic.transform(_seg(v, 0.0, 0.2));
-              final f = Curves.easeInOutCubic.transform(_seg(v, 0.24, 0.46));
-              final z = Curves.easeInOutCubic.transform(_z.value);
-              final order = [for (var i = 0; i < n; i++) i];
-              if (_sel >= 0) {
-                order.remove(_sel);
-                order.add(_sel);
-              }
-              return Stack(clipBehavior: Clip.none, children: [
-                for (final i in order) _card(i, n, W, H, cx, cy, cw, ch, R, zw, zh, v, g, f, z),
-              ]);
+              final order = [for (var i = 0; i < n; i++) if (!_gone.contains(i)) i];
+              order.sort((a, b) => (a == _top ? 1 : 0).compareTo(b == _top ? 1 : 0));
+              return Stack(clipBehavior: Clip.none, children: [for (final i in order) _card(i, n, W, H)]);
             },
           ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(t('reviews'), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 17)),
+          IgnorePointer(
+            child: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 52),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(t('reviews'), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 18)),
+                    const SizedBox(height: 4),
+                    Opacity(opacity: _sel >= 0 ? 0 : 0.7, child: Text(t('pick_card'), style: const TextStyle(color: Th.muted, fontSize: 13.5, fontWeight: FontWeight.w600))),
+                  ]),
+                ),
               ),
             ),
           ),
@@ -192,78 +199,110 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
     );
   }
 
-  Widget _card(int i, int n, double W, double H, double cx, double cy, double cw, double ch, double R, double zw, double zh, double v, double g, double f, double z) {
-    final ang = -pi / 2 + i * 2 * pi / n;
-    // start: the sliver position (low, centre), then a tight stack, then the circle
-    final sx = cx, sy = H + ch * 0.3;
-    final stackX = cx + (i - (n - 1) / 2) * 2.0, stackY = cy + (i - (n - 1) / 2) * 1.5;
-    var x = sx + (stackX - sx) * g, y = sy + (stackY - sy) * g;
-    var rot = (i - (n - 1) / 2) * 0.03 * g;
-    x += (cx + cos(ang) * R - stackX) * f;
-    y += (cy + sin(ang) * R - stackY) * f;
-    rot += ((ang + pi / 2) * 0.32 - (i - (n - 1) / 2) * 0.03 * g) * f;
+  Widget _card(int i, int n, double W, double H) {
+    final v = _c.value;
+    final g = Curves.easeOutCubic.transform(_seg(v, 0.0, 0.35));
+    final f = Curves.easeInOutCubic.transform(_seg(v, 0.3, 1.0));
+    final z = Curves.easeInOutCubic.transform(_z.value);
+    final cx = W / 2, cy = H * 0.7;
+    final cw = min(104.0, W * 0.28), ch = cw / _ratio;
+    final R = W * 0.5;
+    final ang = (-135 + 90 * (i / max(1, n - 1))) * pi / 180;
+    final ax = cx + cos(ang) * R, ay = cy + sin(ang) * R;
+    final sx = cx, sy = H + ch;
+    final off = _off[i] ?? Offset.zero;
+    var x = sx + (ax - sx) * f, y = sy + (ay - sy) * f;
+    var rot = (ang + pi / 2) * f;
+    x += off.dx * g;
+    y += off.dy * g;
     var w = cw, h = ch;
     final sel = i == _sel;
     if (sel) {
+      final zw = min(W - 56, 290.0), zh = min(zw / _ratio, H * 0.68);
       x += (cx - x) * z;
-      y += (cy - y) * z;
+      y += (H * 0.46 - y) * z;
       rot *= (1 - z);
       w = cw + (zw - cw) * z;
       h = ch + (zh - ch) * z;
     }
-    final fl = Curves.easeInOutCubic.transform(_seg(v, 0.52 + i * 0.09, 0.66 + i * 0.09));
-    final angle = pi * fl;
+    final angle = sel ? pi * _seg(z, 0.45, 1.0) : 0.0;
     final face = angle > pi / 2;
-    final rev = _r[i];
-    final dim = _sel >= 0 && !sel ? 0.35 : 1.0;
+    final read = _read.contains(i);
     return Positioned(
       left: x - w / 2,
       top: y - h / 2,
       width: w,
       height: h,
-      child: Opacity(
-        opacity: dim,
-        child: GestureDetector(
-          onTap: () => _tap(i),
-          child: Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0013)
-              ..rotateZ(rot)
-              ..rotateY(angle),
-            child: face
-                ? Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(pi), child: _face(rev, w, h, sel && z > 0.6))
-                : ClipRRect(
+      child: GestureDetector(
+        onTap: () => _select(i),
+        onPanStart: (_) {
+          if (_sel == -1) setState(() => _top = i);
+        },
+        onPanUpdate: (d) {
+          if (_sel != -1) return;
+          setState(() => _off[i] = (_off[i] ?? Offset.zero) + d.delta);
+        },
+        onPanEnd: (d) {
+          if (_sel != -1) return;
+          final o = _off[i] ?? Offset.zero;
+          final p = Offset(ax + o.dx, ay + o.dy);
+          final fast = d.velocity.pixelsPerSecond.distance > 1300;
+          if (fast || p.dx < -20 || p.dx > W + 20 || p.dy < -20 || p.dy > H + 40) {
+            setState(() {
+              _off[i] = o + d.velocity.pixelsPerSecond * 0.3;
+              _gone.add(i);
+            });
+          }
+        },
+        child: Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0013)
+            ..rotateZ(rot)
+            ..rotateY(angle),
+          child: face
+              ? Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(pi), child: _face(_r[i], z > 0.7))
+              : Container(
+                  decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 10)]),
-                      child: Image.asset('assets/card_back.webp', fit: BoxFit.cover, width: w, height: h),
-                    ),
+                    border: read ? Border.all(color: const Color(0xFF4ADE80), width: 2) : null,
+                    boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 10)],
                   ),
-          ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Stack(fit: StackFit.expand, children: [
+                      Image.asset('assets/card_back.webp', fit: BoxFit.cover),
+                      if (read) const ColoredBox(color: Color(0x3322C55E)),
+                    ]),
+                  ),
+                ),
         ),
       ),
     );
   }
 
-  Widget _face(Map<String, dynamic> r, double w, double h, bool full) {
+  Widget _face(Map<String, dynamic> r, bool full) {
     return Container(
-      padding: EdgeInsets.all(full ? 18 : 9),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
         color: const Color(0xFF111113),
-        borderRadius: BorderRadius.circular(full ? 20 : 12),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0x33ECE8DF)),
-        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 12)],
+        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 14)],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(_tr(r['n']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: full ? 18 : 11.5)),
+        Text(_tr(r['n']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 17)),
         const SizedBox(height: 2),
-        Text(_tr(r['r']), maxLines: full ? 3 : 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Th.muted, fontSize: full ? 12 : 8.5, fontWeight: FontWeight.w600)),
-        Divider(color: const Color(0x22FFFFFF), height: full ? 22 : 10),
+        Text(_tr(r['r']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.muted, fontSize: 11.5, fontWeight: FontWeight.w600)),
         Expanded(
-          child: full
-              ? SingleChildScrollView(child: Text(_tr(r['q']), style: const TextStyle(color: Colors.white, fontSize: 14.5, height: 1.6)))
-              : Text(_tr(r['q']), overflow: TextOverflow.fade, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 9.5, height: 1.45)),
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('\u201C', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 56, height: 0.9, fontWeight: FontWeight.w900)),
+                Text(_tr(r['q']), style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.6)),
+              ]),
+            ),
+          ),
         ),
       ]),
     );
