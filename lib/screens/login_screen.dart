@@ -99,8 +99,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _splashView() {
     return Column(children: [
-      const SizedBox(height: 12),
-      const Row(mainAxisAlignment: MainAxisAlignment.end, children: [LangButton()]),
       const Spacer(flex: 5),
       Text(t('welcome_in'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 12, color: Colors.black54)])),
       const SizedBox(height: 14),
@@ -129,12 +127,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _loginView() {
     return SingleChildScrollView(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SizedBox(height: 10),
-        Row(children: [
-          Image.asset('assets/logo_white.png', width: 40, height: 40),
-          const Spacer(),
-          const LangButton(),
-        ]),
         const SizedBox(height: 14),
         Glass(
           radius: 30,
@@ -193,15 +185,27 @@ class _LoginScreenState extends State<LoginScreen> {
         body: Stack(fit: StackFit.expand, children: [
           _bg(),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(_splash), child: _splash ? _splashView() : _loginView())),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                child: Row(textDirection: TextDirection.ltr, children: [
+                  if (!_splash) Image.asset('assets/logo_white.png', width: 30, height: 30),
+                  const Spacer(),
+                  const LangButton(),
+                ]),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(_splash), child: _splash ? _splashView() : _loginView())),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ]),
           ),
         ]),
       ),

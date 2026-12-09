@@ -29,6 +29,12 @@ ThemeData buildTheme(bool ar) {
     scaffoldBackgroundColor: Th.bg,
     textTheme: tt.apply(bodyColor: Th.ink, displayColor: Th.ink),
     colorScheme: const ColorScheme.dark(primary: Th.ink, onPrimary: Th.onInk, surface: Th.card, secondary: Th.acc),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: Th.pill,
+      contentTextStyle: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0x24FFFFFF))),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Th.field,
