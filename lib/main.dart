@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'api.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
@@ -6,8 +7,16 @@ import 'strings.dart';
 import 'theme.dart';
 import 'updater.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await GoogleFonts.pendingFonts([
+      GoogleFonts.cairo(fontWeight: FontWeight.w600),
+      GoogleFonts.cairo(fontWeight: FontWeight.w700),
+      GoogleFonts.cairo(fontWeight: FontWeight.w800),
+      GoogleFonts.cairo(fontWeight: FontWeight.w900),
+    ]).timeout(const Duration(seconds: 4));
+  } catch (_) {}
   runApp(const ThabitApp());
 }
 

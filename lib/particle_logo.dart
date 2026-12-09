@@ -13,7 +13,7 @@ class ParticleLogo extends StatefulWidget {
 }
 
 class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
   Float32List? _target, _start;
   Float32List? _delay;
   int _n = 0;
@@ -27,7 +27,7 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
   Future<void> _load() async {
     try {
       final data = await rootBundle.load('assets/logo_white.png');
-      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 110);
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 150);
       final fr = await codec.getNextFrame();
       final img = fr.image;
       final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -37,8 +37,8 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
       final tg = <double>[], st = <double>[], dl = <double>[];
       for (var y = 0; y < h; y++) {
         for (var x = 0; x < w; x++) {
-          if (bd.getUint8((y * w + x) * 4 + 3) < 110) continue;
-          tg..add(x / w)..add(y / h);
+          if (bd.getUint8((y * w + x) * 4 + 3) < 150) continue;
+          tg..add((x + 0.5) / w)..add(y / h);
           final ang = rnd.nextDouble() * 2 * pi, dist = 0.7 + rnd.nextDouble() * 2.2;
           st..add(0.5 + cos(ang) * dist)..add(0.5 + sin(ang) * dist);
           dl.add(rnd.nextDouble() * 0.45);
@@ -72,10 +72,10 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
       child: AnimatedBuilder(
         animation: _c,
         builder: (context, _) {
-          final solid = ((_c.value - 0.86) / 0.14).clamp(0.0, 1.0);
+          final solid = Curves.easeInOut.transform(((_c.value - 0.80) / 0.20).clamp(0.0, 1.0));
           return Stack(fit: StackFit.expand, children: [
-            if (_target == null) const SizedBox.shrink() else CustomPaint(painter: _P(this, _c.value, s)),
-            Opacity(opacity: _target == null && _c.value >= 1 ? 1 : solid, child: Image.asset('assets/logo_white.png')),
+            if (_target == null) const SizedBox.shrink() else CustomPaint(painter: _P(this, _c.value, s, 1 - solid)),
+            Opacity(opacity: _target == null && _c.value >= 1 ? 1 : solid, child: Image.asset('assets/logo_white.png', filterQuality: FilterQuality.high)),
           ]);
         },
       ),
@@ -85,8 +85,8 @@ class _ParticleLogoState extends State<ParticleLogo> with SingleTickerProviderSt
 
 class _P extends CustomPainter {
   final _ParticleLogoState st;
-  final double t, s;
-  _P(this.st, this.t, this.s);
+  final double t, s, fade;
+  _P(this.st, this.t, this.s, this.fade);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -100,12 +100,13 @@ class _P extends CustomPainter {
       pts[i * 2 + 1] = (sp[i * 2 + 1] + (tg[i * 2 + 1] - sp[i * 2 + 1]) * e) * s;
     }
     final p = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = s / 110 * 1.7
+      ..color = Color.fromRGBO(255, 255, 255, fade)
+      ..isAntiAlias = true
+      ..strokeWidth = s / 150 * 1.55
       ..strokeCap = StrokeCap.round;
     canvas.drawRawPoints(ui.PointMode.points, pts, p);
   }
 
   @override
-  bool shouldRepaint(covariant _P old) => old.t != t;
+  bool shouldRepaint(covariant _P old) => old.t != t || old.fade != fade;
 }

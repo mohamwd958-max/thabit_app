@@ -77,9 +77,14 @@ class _LoginScreenState extends State<LoginScreen> {
       textInputAction: pass ? TextInputAction.done : TextInputAction.next,
       keyboardType: pass ? TextInputType.visiblePassword : TextInputType.emailAddress,
       onSubmitted: pass ? (_) => _go() : null,
+      onChanged: pass ? null : (_) => setState(() {}),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.start,
       style: const TextStyle(color: Th.cream, fontSize: 16),
       decoration: InputDecoration(
         hintText: label,
+        suffixText: (!pass && c.text.trim().isNotEmpty && !c.text.contains('@')) ? '@thabit.com' : null,
+        suffixStyle: const TextStyle(color: Color(0xB3ECE8DF), fontSize: 15),
         hintStyle: const TextStyle(color: Color(0x99ECE8DF)),
         filled: true,
         fillColor: const Color(0x14FFFFFF),
@@ -100,15 +105,20 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _splashView() {
     return Column(children: [
       const Spacer(flex: 5),
-      Text(t('welcome_in'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 12, color: Colors.black54)])),
+      Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+        Positioned.fill(child: Transform.scale(scale: 1.6, child: const DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(colors: [Color(0xA6000000), Color(0x00000000)], stops: [0.2, 1]))))),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(t('welcome_in'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 18, color: Colors.black), Shadow(blurRadius: 4, color: Colors.black87)])),
       const SizedBox(height: 14),
       Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.ltr, children: [
-        const ParticleLogo(size: 104),
+        const ParticleLogo(size: 96),
         Container(width: 1.5, height: 62, margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0x66FFFFFF)),
-        Text(isAr ? 'ثابت' : 'Thabit', style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 16, color: Colors.black54)])),
+        SizedBox(width: 190, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(isAr ? 'ثابت' : 'Thabit', style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 22, color: Colors.black), Shadow(blurRadius: 5, color: Colors.black87)])))),
       ]),
       const SizedBox(height: 14),
-      Text(t('slogan'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(blurRadius: 12, color: Colors.black54)])),
+      Text(t('slogan'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(blurRadius: 18, color: Colors.black), Shadow(blurRadius: 4, color: Colors.black87)])),
+        ]),
+      ]),
       const Spacer(flex: 6),
       GestureDetector(
         onTap: () => setState(() => _splash = false),
@@ -119,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      const Text('v0.3.2', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+      const Text('v0.3.3', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
       const SizedBox(height: 14),
     ]);
   }
@@ -200,7 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 460),
-                      child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(_splash), child: _splash ? _splashView() : _loginView())),
+                      child: AnimatedSwitcher(duration: const Duration(milliseconds: 260), child: KeyedSubtree(key: ValueKey('${_splash}_${lang.value}'), child: _splash ? _splashView() : _loginView())),
                     ),
                   ),
                 ),

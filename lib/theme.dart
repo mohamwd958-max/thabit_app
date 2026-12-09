@@ -24,7 +24,7 @@ class Th {
 
 ThemeData buildTheme(bool ar) {
   final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
-  final tt = ar ? GoogleFonts.cairoTextTheme(base.textTheme) : GoogleFonts.interTextTheme(base.textTheme);
+  final tt = GoogleFonts.cairoTextTheme(base.textTheme); // same font in both languages so switching never reflows
   return base.copyWith(
     scaffoldBackgroundColor: Th.bg,
     textTheme: tt.apply(bodyColor: Th.ink, displayColor: Th.ink),
