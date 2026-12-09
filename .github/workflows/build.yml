@@ -35,8 +35,14 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           grep -q 'REQUEST_INSTALL_PACKAGES' $M || sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application#' $M
           grep -q 'android.permission.INTERNET' $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
-          sed -i 's#android:label="[^"]*"#android:label="ثابت"#' $M
-          sed -i 's#<title>[^<]*</title>#<title>ثابت</title>#' web/index.html || true
+          sed -i 's#android:label="[^"]*"#android:label="Thabit"#' $M
+          python3 - <<'PY'
+          import re
+          p='ios/Runner/Info.plist'; s=open(p).read()
+          s=re.sub(r'(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)',r'\1Thabit\2',s); s=re.sub(r'(<key>CFBundleName</key>\s*<string>)[^<]*(</string>)',r'\1Thabit\2',s)
+          open(p,'w').write(s)
+          PY
+          sed -i 's#<title>[^<]*</title>#<title>Thabit</title>#' web/index.html || true
       - name: Enable core library desugaring (needed by the updater plugin)
         run: python3 ci/desugar.py
       - name: Fixed test signing key (so each new APK installs over the previous one)

@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.3.0+3
+version: 0.3.1+4
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -25,6 +25,7 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   adaptive_icon_background: "#000000"
   adaptive_icon_foreground: assets/icon_fg.png
+  adaptive_icon_foreground_inset: 0
   web:
     generate: true
     image_path: assets/icon.png

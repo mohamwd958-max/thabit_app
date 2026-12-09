@@ -3,6 +3,7 @@ import '../api.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../particle_logo.dart';
 
 /// Screen 1: the website's welcome splash, then the login card (same background, glass, cream button).
 class LoginScreen extends StatefulWidget {
@@ -104,8 +105,8 @@ class _LoginScreenState extends State<LoginScreen> {
       Text(t('welcome_in'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, shadows: [Shadow(blurRadius: 12, color: Colors.black54)])),
       const SizedBox(height: 14),
       Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.ltr, children: [
-        Image.asset('assets/logo_white.png', width: 78, height: 78),
-        Container(width: 1.5, height: 56, margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0x66FFFFFF)),
+        const ParticleLogo(size: 104),
+        Container(width: 1.5, height: 62, margin: const EdgeInsets.symmetric(horizontal: 16), color: const Color(0x66FFFFFF)),
         Text(isAr ? 'ثابت' : 'Thabit', style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: Th.cream, height: 1.1, shadows: [Shadow(blurRadius: 16, color: Colors.black54)])),
       ]),
       const SizedBox(height: 14),
@@ -120,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      const Text('v0.3.0', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+      const Text('v0.3.1', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
       const SizedBox(height: 14),
     ]);
   }
