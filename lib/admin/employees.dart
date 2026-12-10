@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'ui.dart';
+import 'waves.dart';
 
 String _norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9؀-ۿ]'), '');
 
@@ -60,6 +61,13 @@ class _EmployeesTabState extends State<EmployeesTab> {
   String _q = '', _open = '', _msg = '', _err = '';
   bool _busy = false;
   int _sub = 0;
+  List<Map<String, dynamic>> _waves = [];
+  bool _newOpen = false;
+  Map<String, String>? _cred;
+  Map<String, String>? _pend;
+  final _nName = TextEditingController(), _nUser = TextEditingController(), _lu = TextEditingController();
+  String _nWave = '';
+  bool _showNew = false;
 
   @override
   void initState() {
@@ -76,14 +84,119 @@ class _EmployeesTabState extends State<EmployeesTab> {
         _rows = rows;
         _err = '';
       });
-      Adm.rpc('admin_list_trainee_logins').then((d) {
-        if (d is List && mounted) {
-          setState(() => _logins = {for (final x in d) '${(x as Map)['out_trainee_id']}': Map<String, dynamic>.from(x)});
-        }
+      Adm.get('waves?select=id,name&order=id.asc').then((d) {
+        if (d is List && mounted) setState(() => _waves = d.map((e) => Map<String, dynamic>.from(e as Map)).toList());
       }).catchError((_) {});
+      _reloadLogins();
     } catch (e) {
       if (mounted) setState(() => _err = '$e');
     }
+  }
+
+  Future<void> _reloadLogins() async {
+    try {
+      final d = await Adm.rpc('admin_list_trainee_logins');
+      if (d is List && mounted) setState(() => _logins = {for (final x in d) '${(x as Map)['out_trainee_id']}': Map<String, dynamic>.from(x)});
+    } catch (_) {}
+  }
+
+  String _waveName(Map r) {
+    final id = r['wave_id'];
+    if (id == null) return 'بدون Batch';
+    final w = _waves.where((e) => '${e['id']}' == '$id');
+    return w.isEmpty ? 'Batch $id' : ss(w.first['name']);
+  }
+
+  bool _isNew(Map r) {
+    final c = DateTime.tryParse(ss(r['created_at']));
+    return (!_logins.containsKey('${r['id']}') && _logins.isNotEmpty) || (c != null && DateTime.now().difference(c).inDays < 7);
+  }
+
+  String _loginErr(Object x) {
+    final m = '$x';
+    return m.contains('username_taken') ? 'اسم المستخدم ده موجود، جرّب غيره' : (m.contains('bad_username') ? 'اسم المستخدم لازم حروف إنجليزي وأرقام (. _ -) بس' : '❌ $m');
+  }
+
+  Future<void> _mkLogin(Map<String, dynamic> r) async {
+    final u = _lu.text.trim();
+    if (u.isEmpty) {
+      setState(() => _msg = 'اكتب اسم المستخدم');
+      return;
+    }
+    try {
+      await Adm.rpc('admin_create_trainee_login', {'p_trainee_id': '${r['id']}', 'p_username': u});
+      await _reloadLogins();
+      _showPw.add('${r['id']}');
+      _lu.clear();
+      _msg = 'اتعمل الحساب ✓';
+    } catch (e) {
+      _msg = _loginErr(e);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _resetPw(Map<String, dynamic> r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: const Color(0xFF141416),
+        title: const Text('هيتعمل باسورد جديد وده القديم هيبطل يشتغل، وهيتخرّج الطالب من أي جلسة مفتوحة. تكمل؟', style: TextStyle(color: Th.cream, fontSize: 15)),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('كمّل'))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Adm.rpc('admin_reset_trainee_password', {'p_trainee_id': '${r['id']}'});
+      await _reloadLogins();
+      _showPw.add('${r['id']}');
+      _msg = 'اتعمل باسورد جديد ✓';
+    } catch (e) {
+      _msg = '❌ $e';
+    }
+    if (mounted) setState(() {});
+  }
+
+  String _today() => DateTime.now().toIso8601String().substring(0, 10);
+
+  Future<void> _create() async {
+    if (_busy) return;
+    final user = _nUser.text.trim();
+    var name = _nName.text.trim();
+    if (user.isEmpty) {
+      setState(() => _msg = 'اكتب اسم المستخدم');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _msg = '';
+    });
+    try {
+      var p = _pend;
+      if (p == null) {
+        if (name.isEmpty) {
+          setState(() {
+            _busy = false;
+            _msg = 'اكتب الاسم';
+          });
+          return;
+        }
+        final rows = await Adm.postRet('basic_info', {'trainee': name, 'status_as_of_today': 'Active', 'joining_date': _today(), 'wave_id': _nWave.isEmpty ? null : int.parse(_nWave)});
+        p = {'id': '${rows[0]['id']}', 'name': name};
+        if (_nWave.isNotEmpty) waveLog(int.parse(_nWave), 'create', {'id': rows[0]['id'], 'trainee': name}, 'متدرب جديد', null, null);
+      }
+      p['user'] = user;
+      _pend = p;
+      final r = await Adm.rpc('admin_create_trainee_login', {'p_trainee_id': p['id'], 'p_username': user});
+      _cred = {'name': p['name']!, 'username': ss(r['username']), 'password': ss(r['password'])};
+      _pend = null;
+      _newOpen = false;
+      _nName.clear();
+      _nUser.clear();
+      await _load();
+    } catch (e) {
+      _msg = _pend != null ? '${_loginErr(e)}' : '❌ $e';
+    }
+    if (mounted) setState(() => _busy = false);
   }
 
   String _name(Map r) => ss(_val(r, 'trainee')).isEmpty ? (ss(_val(r, 'name')).isEmpty ? '?' : ss(_val(r, 'name'))) : ss(_val(r, 'trainee'));
@@ -125,7 +238,14 @@ class _EmployeesTabState extends State<EmployeesTab> {
   Widget _loginBox(Map<String, dynamic> r) {
     final id = '${r['id']}', l = _logins[id];
     Widget wrap(List<Widget> c) => Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('بيانات الدخول', style: TextStyle(fontWeight: FontWeight.w800, color: Th.cream)), ...c]));
-    if (l == null) return wrap([const Hint('لسه ما اتعملش حساب للمتدرب ده. (إنشاء الحساب بيتنقل في الخطوة الجاية.)')]);
+    if (l == null) {
+      return wrap([
+        const Hint('لسه ما اتعملش حساب للمتدرب ده.'),
+        TextField(controller: _lu, textDirection: TextDirection.ltr, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'username (من غير @thabit.com)')),
+        const SizedBox(height: 8),
+        TextButton(onPressed: () => _mkLogin(r), child: const Text('اعمل الحساب')),
+      ]);
+    }
     final pw = ss(l['out_password']), sh = _showPw.contains(id);
     return wrap([
       const SizedBox(height: 6),
@@ -143,8 +263,11 @@ class _EmployeesTabState extends State<EmployeesTab> {
           },
           child: const Text('انسخ رسالة جاهزة للإرسال'),
         ),
-      ] else
-        const Hint('الباسورد القديم مش محفوظ بشكل مقروء. إنشاء باسورد جديد بيتنقل في الخطوة الجاية.'),
+        TextButton(onPressed: () => _resetPw(r), child: const Text('🔄 Regenerate')),
+      ] else ...[
+        const Hint('الباسورد القديم مش محفوظ بشكل مقروء (الحسابات القديمة بتخزّن نسخة مشفّرة بس). تقدر تعمل باسورد جديد وتبعته.'),
+        TextButton(onPressed: () => _resetPw(r), child: const Text('إنشاء باسورد جديد وإظهاره')),
+      ],
     ]);
   }
 
@@ -166,6 +289,8 @@ class _EmployeesTabState extends State<EmployeesTab> {
             CircleAvatar(radius: 17, backgroundColor: const Color(0x1FFFFFFF), child: Text(nm.trim().isEmpty ? '?' : nm.trim()[0].toUpperCase(), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
             const SizedBox(width: 12),
             Expanded(child: Text(nm, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Th.cream))),
+            if (_isNew(r)) Container(margin: const EdgeInsetsDirectional.only(end: 6), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: const Color(0xFF16A34A), borderRadius: BorderRadius.circular(99)), child: Text('NEW${_logins.containsKey(id) ? '' : ' · بدون حساب'}', style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800))),
+            Container(margin: const EdgeInsetsDirectional.only(end: 8), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(borderRadius: BorderRadius.circular(99), border: Border.all(color: kGbd)), child: Text(_waveName(r), style: const TextStyle(color: kInk2, fontSize: 10.5))),
             Container(width: 10, height: 10, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           ]),
         ),
@@ -203,6 +328,60 @@ class _EmployeesTabState extends State<EmployeesTab> {
         const SizedBox(height: 12),
         if (_sub == 1) const Hint('قسم المدرّبين لسه تحت التجهيز.'),
         if (_sub == 0) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: GestureDetector(
+              onTap: () => setState(() {
+                _newOpen = !_newOpen;
+                _cred = null;
+                _pend = null;
+                _msg = '';
+              }),
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), decoration: BoxDecoration(color: kAc, borderRadius: BorderRadius.circular(13)), child: const Text('+ متدرب جديد', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF04231A)))),
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_cred != null)
+            ACard(title: 'اتعمل الحساب ✓', children: [
+              KV('الاسم', _cred!['name']!),
+              KV('اسم المستخدم', _cred!['username']!),
+              KV('الباسورد', _showNew ? _cred!['password']! : '••••••••••'),
+              Row(children: [
+                TextButton(onPressed: () => setState(() => _showNew = !_showNew), child: Text(_showNew ? 'إخفاء' : 'إظهار')),
+                TextButton(
+                  onPressed: () async {
+                    final c = _cred!;
+                    await Clipboard.setData(ClipboardData(text: 'أهلاً ${c['name']}،\nده حسابك على منصة ثابت:\nالرابط: https://mohamwd958-max.github.io/portal.github.io/\nاسم المستخدم: ${c['username']}\nالباسورد: ${c['password']}\nمن فضلك ما تشاركش الباسورد مع أي حد.'));
+                    if (mounted) setState(() => _msg = 'اتنسخت ✓');
+                  },
+                  child: const Text('انسخ رسالة جاهزة للإرسال'),
+                ),
+                TextButton(onPressed: () => setState(() => _cred = null), child: const Text('تم')),
+              ]),
+              const Hint('الباسورد بيظهر هنا بس. ابعته للمتدرب برسالة خاصة (مش في جروب)، وهو يقدر يغيّره بعد أول دخول.'),
+            ]),
+          if (_newOpen && _cred == null)
+            ACard(title: 'متدرب جديد', children: [
+              if (_pend == null) TextField(controller: _nName, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'الاسم')) else Hint('البروفايل اتعمل لـ ${_pend!['name']} لكن الحساب لسه.'),
+              const SizedBox(height: 8),
+              TextField(controller: _nUser, textDirection: TextDirection.ltr, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'اسم المستخدم (بدون @thabit.com)  ahmed.ali')),
+              if (_pend == null)
+                DropdownButtonFormField<String>(
+                  value: _nWave.isEmpty ? '' : _nWave,
+                  dropdownColor: const Color(0xFF1A1A1E),
+                  style: const TextStyle(color: Th.cream),
+                  items: [const DropdownMenuItem(value: '', child: Text('بدون Batch')), for (final w in _waves) DropdownMenuItem(value: '${w['id']}', child: Text(ss(w['name'])))],
+                  onChanged: (v) => setState(() => _nWave = v ?? ''),
+                ),
+              if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_msg, style: const TextStyle(color: Color(0xFFFF8A8A)))),
+              const SizedBox(height: 8),
+              Row(children: [TextButton(onPressed: _busy ? null : _create, child: Text(_pend != null ? 'اعمل الحساب' : 'إنشاء الحساب')), TextButton(onPressed: () => setState(() {
+                    _newOpen = false;
+                    _pend = null;
+                    _msg = '';
+                  }), child: const Text('إلغاء'))]),
+              const Hint('تاريخ الانضمام = النهارده. تقدر تعدّله بعدين.'),
+            ]),
           TextField(
             onChanged: (v) => setState(() => _q = v),
             style: const TextStyle(color: Th.cream),
