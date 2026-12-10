@@ -251,6 +251,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     return Stack(fit: StackFit.expand, children: [
       Image.asset('assets/welcome_bg.jpg', fit: BoxFit.cover, alignment: Alignment.topCenter),
       const Sky(),
+      Image.asset('assets/welcome_fg.png', fit: BoxFit.cover, alignment: Alignment.topCenter),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -463,7 +464,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.5.0', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.5.1', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );

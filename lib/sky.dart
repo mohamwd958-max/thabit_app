@@ -25,9 +25,8 @@ class _SkyState extends State<Sky> with SingleTickerProviderStateMixin {
     _meteors = [];
     for (var i = 0; i < 400; i++) {
       final dirX = r.nextBool() ? 1.0 : -1.0;
-      final dy = -0.15 + r.nextDouble() * 0.85; // some rise a little, most fall, always from the high sky
-      final v = Offset(dirX, dy);
-      _meteors.add(_Meteor(at, 3.4 + r.nextDouble() * 0.8, r.nextDouble(), 0.05 + r.nextDouble() * 0.2, v / v.distance));
+      final up = r.nextDouble() < 0.15; // mostly falls toward the horizon, sometimes climbs out of the top
+      _meteors.add(_Meteor(at, 3.6 + r.nextDouble() * 0.8, r.nextDouble(), r.nextDouble(), Offset(dirX, up ? -1 : 1)));
       at += 22 + r.nextDouble() * 16;
     }
     _tk = createTicker((d) => _t.value = d.inMicroseconds / 1e6)..start();
@@ -82,12 +81,16 @@ class _SkyPainter extends CustomPainter {
       if (lt < 0) break;
       if (lt > m.dur) continue;
       final p = lt / m.dur;
-      final sx = m.dir.dx > 0 ? -size.width * 0.05 : size.width * 1.05;
-      final start = Offset(sx + m.x * size.width * 0.3 * m.dir.dx, size.height * (0.03 + m.y * 0.26));
-      final head = start + m.dir * (size.width * 1.25 * p);
+      // the picture's horizon line (BoxFit.cover, top aligned): a falling meteor ends behind the land
+      final horizon = 0.5994 * max(size.height, size.width * 1.25);
+      final start = Offset(size.width * (0.12 + 0.76 * m.x), size.height * (0.04 + 0.22 * m.y));
+      final reach = size.width * (0.35 + 0.3 * m.y);
+      final end = Offset(start.dx + m.dir.dx * reach, m.dir.dy > 0 ? horizon + 70 : -80);
+      final dirv = (end - start) / (end - start).distance;
+      final head = start + (end - start) * p;
       final env = (p / 0.06).clamp(0.0, 1.0);
-      final tail = head - m.dir * 64;
-      final nrm = Offset(-m.dir.dy, m.dir.dx);
+      final tail = head - dirv * 64;
+      final nrm = Offset(-dirv.dy, dirv.dx);
       final path = Path()
         ..moveTo(head.dx + nrm.dx * 1.5, head.dy + nrm.dy * 1.5)
         ..lineTo(tail.dx, tail.dy)
