@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
 import '../admin/dashboard.dart';
+import '../notify.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -226,6 +227,27 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
+                IconButton(
+                  tooltip: 'Notification preview',
+                  icon: const Icon(Icons.notifications_none, size: 22, color: Th.cream),
+                  onPressed: () => showModalBottomSheet(
+                    context: context,
+                    backgroundColor: const Color(0xF01A1A1E),
+                    builder: (ctx) => SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          const Text('معاينة الإشعارات', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 17)),
+                          const SizedBox(height: 4),
+                          const Text('بعد ما تدوس، اطلع من التطبيق واسحب شريط الإشعارات. هيظهر بعد 5 ثواني.', style: TextStyle(color: Th.muted, fontSize: 13)),
+                          const SizedBox(height: 14),
+                          ListTile(leading: const Icon(Icons.mic_none, color: Th.cream), title: const Text('رسالة صوتية', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(ctx); Future.delayed(const Duration(seconds: 5), () => Notify.voice()); }),
+                          ListTile(leading: const Icon(Icons.campaign_outlined, color: Th.cream), title: const Text('تحديث / Feed', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(ctx); Future.delayed(const Duration(seconds: 5), () => Notify.feed()); }),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
                 const LangButton(),
                 IconButton(onPressed: widget.onLogout, tooltip: t('logout'), icon: const Icon(Icons.logout, size: 20, color: Th.muted)),
               ]),

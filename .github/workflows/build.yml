@@ -47,6 +47,8 @@ jobs:
         run: python3 ci/ota_manifest.py
       - name: Enable core library desugaring (needed by the updater plugin)
         run: python3 ci/desugar.py
+      - name: Notification icon + permission
+        run: python3 ci/notif.py
       - name: Black launch background
         run: python3 ci/black_launch.py
       - name: Fixed test signing key (so each new APK installs over the previous one)

@@ -15,7 +15,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  int _tab = 2;
+  int _tab = 0;
   int _open = 0;
 
   Widget _soon(String t) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.construction_outlined, size: 42, color: Th.line2), const SizedBox(height: 10), Text(t, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)), const SizedBox(height: 4), const Hint('بيتنقل في الخطوة الجاية.')]));

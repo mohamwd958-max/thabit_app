@@ -8,6 +8,7 @@ import '../sky.dart';
 import '../eye.dart';
 import '../review_deck.dart';
 import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
@@ -41,6 +42,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    _loadLast();
     _uf.addListener(() => setState(() {}));
     _pf.addListener(() => setState(() {}));
     _hintLoop();
@@ -89,7 +91,62 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     );
   }
 
+  String? _lastUser;
+
+  Future<void> _loadLast() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final u = sp.getString('last_user');
+      if (u != null && u.isNotEmpty && mounted) setState(() => _lastUser = u);
+    } catch (_) {}
+  }
+
+  /// Asked once right after a successful sign-in, before the folding animation.
+  Future<void> _askRemember() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final yes = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      barrierLabel: 'remember',
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, _, __) => Material(
+        type: MaterialType.transparency,
+        child: Center(
+          child: Container(
+            width: 310,
+            padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+            decoration: BoxDecoration(color: const Color(0xF2141416), borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0x2EFFFFFF))),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(t('remember_q'), textAlign: TextAlign.center, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 19)),
+              const SizedBox(height: 8),
+              Text(t('remember_sub'), textAlign: TextAlign.center, style: const TextStyle(color: Th.muted, fontSize: 13.5)),
+              const SizedBox(height: 20),
+              CreamButton(text: t('remember_yes'), onTap: () => Navigator.of(ctx).pop(true)),
+              const SizedBox(height: 6),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(t('remember_no'), style: const TextStyle(color: Th.muted, fontWeight: FontWeight.w700))),
+            ]),
+          ),
+        ),
+      ),
+      transitionBuilder: (ctx, a, _, child) => Stack(children: [
+        Positioned.fill(child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 14 * a.value, sigmaY: 14 * a.value), child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.4 * a.value)))),
+        FadeTransition(opacity: a, child: child),
+      ]),
+    );
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setBool('remember', yes == true);
+      if (yes == true) {
+        var u = _u.text.trim();
+        if (u.toLowerCase().endsWith('@thabit.com')) u = u.substring(0, u.length - 11);
+        if (u.isNotEmpty) await sp.setString('last_user', u);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _celebrate() async {
+    await _askRemember();
+    if (!mounted) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _ok = true;
@@ -329,7 +386,9 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
           style: _us,
           decoration: _dec((h.isEmpty || _uf.hasFocus) ? ' ' : h, border: found ? const Color(0xFF4ADE80) : null).copyWith(hintTextDirection: TextDirection.ltr, contentPadding: const EdgeInsets.fromLTRB(22, 22, 22, 22)),
         );
-        return Stack(children: [
+        final suggest = _uf.hasFocus && _u.text.isEmpty && _lastUser != null;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Stack(children: [
           field,
           if (found)
             Positioned(
@@ -338,6 +397,27 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
               bottom: 0,
               child: IgnorePointer(child: Align(alignment: Alignment.centerLeft, child: Text('@thabit.com', textDirection: TextDirection.ltr, style: base.copyWith(color: const Color(0xFF4ADE80), fontWeight: FontWeight.w700)))),
             ),
+        ]),
+        if (suggest)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, left: 6),
+            child: GestureDetector(
+              onTap: () {
+                _u.text = _lastUser!;
+                _u.selection = TextSelection.collapsed(offset: _u.text.length);
+                _onUser(_u.text);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0x33FFFFFF))),
+                child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
+                  const Icon(Icons.history_rounded, size: 16, color: Th.muted),
+                  const SizedBox(width: 6),
+                  Text('${_lastUser!}@thabit.com', style: const TextStyle(color: Th.cream, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            ),
+          ),
         ]);
       },
     );
@@ -464,7 +544,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.5.1', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.5.2', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );

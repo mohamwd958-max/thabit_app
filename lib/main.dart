@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
+import 'notify.dart';
 import 'screens/home_screen.dart';
 import 'screens/admin_screen.dart';
 import 'screens/login_screen.dart';
@@ -25,7 +27,15 @@ Future<void> main() async {
     systemNavigationBarColor: Colors.black,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
+  try {
+    final sp = await SharedPreferences.getInstance();
+    if (sp.getBool('remember') == false) {
+      await Session.clear();
+      await StaffStore.clear();
+    }
+  } catch (_) {}
   await initLang();
+  await Notify.init();
   runApp(const ThabitApp());
 }
 

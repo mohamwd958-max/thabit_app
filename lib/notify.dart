@@ -1,0 +1,63 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Local notifications carrying the Thabit mark (white silhouette in the status bar, cream accent).
+/// Real push from the server needs a Firebase project; this is the same look, fired from the device.
+class Notify {
+  static final _p = FlutterLocalNotificationsPlugin();
+  static bool _ready = false;
+
+  static Future<void> init() async {
+    try {
+      await _p.initialize(const InitializationSettings(android: AndroidInitializationSettings('ic_stat_thabit')));
+      final a = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await a?.requestNotificationsPermission();
+      _ready = true;
+    } catch (_) {}
+  }
+
+  static const _accent = Color(0xFFECE8DF);
+
+  static Future<void> voice({String from = 'Mohamed Fedawy', String length = '0:23'}) async {
+    if (!_ready) return;
+    final person = Person(name: from, important: true);
+    await _p.show(
+      101,
+      from,
+      '🎤 Voice message · $length',
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'thabit_voice',
+          'Voice messages',
+          channelDescription: 'Voice messages from your trainer',
+          importance: Importance.high,
+          priority: Priority.high,
+          color: _accent,
+          category: AndroidNotificationCategory.message,
+          styleInformation: MessagingStyleInformation(Person(name: 'You'), messages: [Message('🎤 Voice message · $length', DateTime.now(), person)]),
+        ),
+      ),
+    );
+  }
+
+  static Future<void> feed({String title = 'Thabit · Update', String body = 'New session notes are ready. Open Compass to see what to review before the next session.'}) async {
+    if (!_ready) return;
+    await _p.show(
+      102,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'thabit_feed',
+          'Updates',
+          channelDescription: 'Updates and announcements',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          color: _accent,
+          styleInformation: BigTextStyleInformation(body, contentTitle: title, summaryText: 'Updates'),
+        ),
+      ),
+    );
+  }
+}
