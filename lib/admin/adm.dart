@@ -46,6 +46,11 @@ class Adm {
     return r.body.isEmpty ? null : jsonDecode(r.body);
   }
 
+  static Future<void> post(String path, dynamic body) async {
+    final r = await http.post(Uri.parse('$sbUrl/rest/v1/$path'), headers: {...await _h(), 'Prefer': 'return=minimal'}, body: jsonEncode(body));
+    if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
+  }
+
   static Future<void> patch(String path, Map<String, dynamic> body) async {
     final r = await http.patch(Uri.parse('$sbUrl/rest/v1/$path'), headers: {...await _h(), 'Prefer': 'return=minimal'}, body: jsonEncode(body));
     if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);

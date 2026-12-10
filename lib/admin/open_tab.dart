@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'session_review.dart';
 import 'ui.dart';
 
 /// Dashboard > Open: sessions running now (live timer) and finished ones still waiting to be reviewed.
@@ -68,14 +69,57 @@ class _OpenTabState extends State<OpenTab> {
 
   String _t5(dynamic v) => ss(v).length >= 5 ? ss(v).substring(0, 5) : ss(v);
 
-  void _soon() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الإجراء ده بيتنقل في الخطوة الجاية.')));
+  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  Future<void> _review(Map<String, dynamic> x) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionReviewPage(id: '${x['id']}', name: _names['${x['trainee_id']}'] ?? '—')));
+    _load();
+  }
+
+  Future<void> _out(Map<String, dynamic> x) async {
+    try {
+      await SessionOps.punchOut(x);
+      await _load();
+      final r = _pend.where((e) => '${e['id']}' == '${x['id']}');
+      if (r.isNotEmpty && mounted) await _review(r.first);
+    } catch (e) {
+      _snack('ما اتحفظش: $e');
+    }
+  }
+
+  Future<void> _cont(Map<String, dynamic> x) async {
+    try {
+      await SessionOps.extend(x);
+      await _load();
+    } catch (e) {
+      _snack('ما اتحفظش: $e');
+    }
+  }
+
+  Future<void> _drop(Map<String, dynamic> x) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: const Color(0xFF141416),
+        title: const Text('تمسح الجلسة دي خالص؟', style: TextStyle(color: Th.cream)),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('امسح', style: TextStyle(color: Color(0xFFEF4444))))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await SessionOps.drop(x['id']);
+      await _load();
+    } catch (e) {
+      _snack('$e');
+    }
+  }
 
   Widget _item(Map<String, dynamic> x, bool run) {
     final late = !run && DateTime.now().difference(DateTime.tryParse(ss(x['updated_at'] ?? x['created_at'])) ?? DateTime.now()).inHours > 24;
     final name = _names['${x['trainee_id']}'] ?? '—';
     final color = run ? kAc : (late ? const Color(0xFFF59E0B) : const Color(0xFF374151));
-    Widget btn(String t, {bool ac = false, bool danger = false}) => GestureDetector(
-          onTap: _soon,
+    Widget btn(String t, VoidCallback f, {bool ac = false, bool danger = false}) => GestureDetector(
+          onTap: f,
           child: Container(
             height: 34,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -94,7 +138,12 @@ class _OpenTabState extends State<OpenTab> {
         const SizedBox(height: 6),
         if (run) Text(_elapsed(x), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kAc, fontFeatures: [FontFeature.tabularFigures()])) else const Hint('خلصت بس لسه ما اتقفلتش: راجع واعتمد، أو امسح.'),
         const SizedBox(height: 6),
-        Wrap(spacing: 8, runSpacing: 6, children: run ? [btn('↩ للجلسة'), btn('Punch out', ac: true)] : [btn('راجع', ac: true), btn('امسح', danger: true)]),
+        if (run && x['ask_at'] != null) ...[
+          Text('عدّى ${x['ask_after_min']} دقيقة. متأكد إنك عايز تكمل؟', style: const TextStyle(fontWeight: FontWeight.w800, color: Th.cream)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [btn('أكمّل ساعة كمان', () => _cont(x), ac: true), btn('اقفل دلوقتي', () => _out(x))]),
+        ] else
+          Wrap(spacing: 8, runSpacing: 6, children: run ? [btn('Punch out', () => _out(x), ac: true)] : [btn('راجع', () => _review(x), ac: true), btn('امسح', () => _drop(x), danger: true)]),
       ]),
     );
   }
