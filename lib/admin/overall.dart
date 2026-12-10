@@ -3,20 +3,27 @@ import '../theme.dart';
 import 'adm.dart';
 import 'ui.dart';
 
-const _cats = [('msg', 'الرسائل'), ('vn', 'الملاحظات الصوتية'), ('notes', 'الملاحظات المحفوظة'), ('up', 'ملفات المهام')];
-const _limDb = 500 * 1048576, _limSt = 1024 * 1048576;
-
-class _Row {
-  String id = '', name = '';
-  num msg = 0, vn = 0, notes = 0, up = 0, total = 0, time = 0, time30 = 0;
-  num msgN = 0, vnN = 0, notesN = 0, upN = 0, sessions = 0, days = 0, months = 1;
-  String last = '';
-  num cat(String k) => switch (k) { 'msg' => msg, 'vn' => vn, 'notes' => notes, _ => up };
-  num catN(String k) => switch (k) { 'msg' => msgN, 'vn' => vnN, 'notes' => notesN, _ => upN };
-  num by(String k) => k == 'total' ? total : time;
+class _S {
+  final String sid, month;
+  final num mins;
+  _S(this.sid, this.month, this.mins);
 }
 
-/// Dashboard > Overall: work & income statistics, then storage / app-time usage (same numbers as the website).
+class _B {
+  final String sid, period, status;
+  final num amount;
+  _B(this.sid, this.period, this.status, this.amount);
+}
+
+class _St {
+  String name;
+  num mins = 0, money = 0;
+  String why = '';
+  _St(this.name);
+}
+
+/// Dashboard > Overall: a month-end report (hours, weekly hours, money, rate per hour / minute).
+/// Months only open once they are over; the year and "so far" views are also available.
 class OverallTab extends StatefulWidget {
   const OverallTab({super.key});
   @override
@@ -24,12 +31,13 @@ class OverallTab extends StatefulWidget {
 }
 
 class _OverallTabState extends State<OverallTab> {
-  Map<String, dynamic>? _ac;
-  List<_Row>? _rows;
-  Map<String, dynamic> _g = {};
-  List<Map<String, dynamic>> _snaps = [];
-  DateTime? _at;
-  String _err = '';
+  List<_S>? _s;
+  List<_B> _b = [];
+  Map<String, String> _names = {};
+  String _sel = 'all', _err = '';
+  final _now = DateTime.now();
+
+  String get _cur => '${_now.year}-${_now.month.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -37,237 +45,238 @@ class _OverallTabState extends State<OverallTab> {
     _load();
   }
 
+  num? _m(dynamic st, dynamic en, dynamic tot) {
+    int? p(dynamic t) {
+      final x = '${t ?? ''}'.split(':');
+      if (x.length < 2) return null;
+      final h = int.tryParse(x[0]), m = int.tryParse(x[1]);
+      return h == null || m == null ? null : h * 60 + m;
+    }
+
+    final a = p(st), b = p(en);
+    num? m = (a != null && b != null && b > a) ? b - a : null;
+    if (m == null || m == 0) {
+      final t = nn(tot);
+      m = t > 0 ? t : null;
+    }
+    return m;
+  }
+
   Future<void> _load() async {
     setState(() => _err = '');
-    Adm.rpc('admin_timeline_stats').then((d) {
-      if (mounted) setState(() => _ac = (d is Map && d['act'] != null) ? Map<String, dynamic>.from(d) : null);
-    }).catchError((_) {});
     try {
       final r = await Future.wait([
-        Adm.rpc('admin_stats'),
-        Adm.rpc('admin_stats_detail'),
-        Adm.get('usage_snapshots?select=*&order=day.asc').catchError((_) => []),
+        Adm.get('daily_supply?select=trainee_id,supply_date,start_time,end_time,total_minutes&order=supply_date.asc&limit=20000'),
+        Adm.get('bills?select=trainee_id,period,amount,status,paid_amount&limit=20000'),
+        Adm.get('basic_info?select=id,trainee&limit=2000'),
       ]);
-      final a = r[0] as Map, b = r[1] as Map;
-      final dm = {for (final x in (b['students'] as List? ?? [])) '${(x as Map)['id']}': x};
-      final rows = <_Row>[];
-      for (final s in (a['students'] as List? ?? [])) {
-        s as Map;
-        final d = (dm['${s['id']}'] ?? {}) as Map;
-        final o = _Row()
-          ..id = ss(s['id'])
-          ..name = ss(s['name']).isEmpty ? '?' : ss(s['name'])
-          ..msg = nn(d['msg_text_bytes']) + nn(d['msg_media_bytes'])
-          ..vn = nn(d['vn_bytes'])
-          ..notes = nn(d['notes_bytes'])
-          ..up = nn(d['up_bytes'])
-          ..msgN = nn(d['msg_n'])
-          ..vnN = nn(d['vn_n'])
-          ..notesN = nn(d['notes_n'])
-          ..upN = nn(d['up_n'])
-          ..time = nn(s['usage_s'])
-          ..time30 = nn(s['usage_30d'])
-          ..sessions = nn(s['sessions'])
-          ..days = nn(s['active_days'])
-          ..last = ss(s['last_seen']);
-        o.total = o.msg + o.vn + o.notes + o.up;
-        final f = [s['first_seen'], d['first_at']].where((e) => e != null).map((e) => DateTime.tryParse('$e')?.millisecondsSinceEpoch ?? 0).where((e) => e > 0).toList();
-        final first = f.isEmpty ? DateTime.now().millisecondsSinceEpoch : f.reduce((x, y) => x < y ? x : y);
-        o.months = ((DateTime.now().millisecondsSinceEpoch - first) / 2592e6).clamp(1, 1e9);
-        rows.add(o);
+      final s = <_S>[];
+      for (final x in (r[0] as List)) {
+        final m = _m(x['start_time'], x['end_time'], x['total_minutes']);
+        if (m == null || m < 5 || m > 600) continue;
+        s.add(_S('${x['trainee_id']}', '${x['supply_date']}'.substring(0, 7), m));
       }
+      final b = [for (final x in (r[1] as List)) _B('${x['trainee_id']}', ss(x['period']), ss(x['status']), nn(x['paid_amount']) > 0 ? nn(x['paid_amount']) : nn(x['amount']))];
+      final nm = {for (final x in (r[2] as List)) '${x['id']}': ss(x['trainee']).isEmpty ? '?' : ss(x['trainee'])};
       if (!mounted) return;
       setState(() {
-        _rows = rows;
-        _g = {'db': nn(a['db_bytes']), 'st': nn(a['storage_bytes']), 'files': nn(a['storage_files'])};
-        _snaps = (r[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        _at = DateTime.now();
+        _s = s;
+        _b = b;
+        _names = nm;
+        final ms = _months();
+        final last = ms.where((m) => m.compareTo(_cur) < 0).toList();
+        _sel = (_now.day <= 5 && last.isNotEmpty) ? 'm:${last.first}' : 'all';
       });
     } catch (e) {
       if (mounted) setState(() => _err = '$e');
     }
   }
 
-  // ---------- work & income card ----------
-  Widget _big(String l, String v, [Widget? sub]) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(color: kInk2, fontSize: 12)),
-          const SizedBox(height: 2),
-          Text(v, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Th.cream)),
-          if (sub != null) sub,
-        ]),
-      );
+  List<String> _months() {
+    final set = <String>{..._s!.map((e) => e.month), ..._b.map((e) => e.period).where((e) => RegExp(r'^\d{4}-\d{2}$').hasMatch(e))};
+    return set.toList()..sort((a, b) => b.compareTo(a));
+  }
 
-  void _who(List<Map> list, String title) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xF01A1A1E),
-      builder: (_) => SafeArea(
-        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(18), children: [
-          Text(title, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          if (list.isEmpty) const Hint('مفيش سيشنز'),
-          for (final x in list) KV(ss(x['name']), '${x['n']}'),
+  int _daysIn(String m) => DateTime(int.parse(m.substring(0, 4)), int.parse(m.substring(5)) + 1, 0).day;
+
+  String _mname(String m) {
+    const n = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    return '${n[int.parse(m.substring(5)) - 1]} ${m.substring(0, 4)}';
+  }
+
+  String _hm(num mins) => '${mins ~/ 60}:${(mins.round() % 60).toString().padLeft(2, '0')}';
+  String _h(num mins) => '${f1(mins / 60)} ساعة';
+
+  Widget _chip(String label, String id, {bool locked = false}) {
+    final on = _sel == id;
+    return GestureDetector(
+      onTap: () {
+        if (locked) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشهر ده لسه ما خلصش. التفاصيل بتتفتح بعد ما يخلص.')));
+          return;
+        }
+        setState(() => _sel = id);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(color: on ? kAc.withOpacity(.18) : Colors.transparent, borderRadius: BorderRadius.circular(14), border: Border.all(color: on ? kAc : kGbd)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (locked) const Padding(padding: EdgeInsets.only(right: 5), child: Icon(Icons.lock_outline, size: 13, color: kInk2)),
+          Text(label, style: TextStyle(color: locked ? kInk2 : (on ? kAc : Th.cream), fontWeight: FontWeight.w700, fontSize: 12.5)),
         ]),
       ),
     );
   }
 
-  Widget _workCard() {
-    final S = _ac;
-    if (S == null) return const ACard(title: 'إحصائيات الشغل والدخل', children: [Hint('جاري التحميل…')]);
-    final A = S['act'] as Map, I = (S['ideal'] ?? {}) as Map;
-    final per = ((S['per'] as List?) ?? []).map((e) => e as Map).toList();
-    final act = per.where((x) => x['act'] == true && nn(x['fee']) > 0).toList();
-    final exp = act.fold<num>(0, (a, x) => a + nn(x['fee']));
-    final mh = nn(A['weekly_h']) * 52 / 12;
-    final rate = mh > 0 ? exp / mh : 0;
-    final counted = per.where((x) => nn(x['n']) > 0).toList()..sort((a, b) => nn(b['n']).compareTo(nn(a['n'])));
-    final today = DateTime.tryParse(ss(S['today']))?.day ?? DateTime.now().day;
-    final due = act.fold<num>(0, (a, x) => a + nn(x['fee']) + nn(x['pd']));
-    final paid = per.fold<num>(0, (a, x) => a + nn(x['paid_m']));
-    final left = (due - paid) < 0 ? 0 : due - paid;
-    final late = today > 7 && left > 0;
-    final adv = act.where((x) => x['bm'] != 'arrears').length, arr = act.where((x) => x['bm'] == 'arrears').length;
-    Widget cnt(String k) => GestureDetector(
-          onTap: () => _who(counted.map((e) => Map<String, dynamic>.from(e)).toList(), k == 'avg' ? 'متوسط طول السيشن' : 'سعر الساعة'),
-          child: Padding(padding: const EdgeInsets.only(top: 2), child: Text('من ${counted.length} طالب ▾', style: const TextStyle(color: kInk2, fontSize: 11, decoration: TextDecoration.underline))),
-        );
-    Widget side(String t, List<Widget> c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Th.cream)), ...c])));
-    final tableRows = per.where((x) => x['act'] == true || nn(x['n']) > 0).map((x) {
-      final hm = nn(x['mins']) / 60 * 30.4 / 56;
-      final r = hm > 0 ? nn(x['fee']) / hm : 0;
-      return [ss(x['name']), nn(x['fee']) != 0 ? egp(nn(x['fee'])) : '—', x['bm'] == 'arrears' ? 'آخر الشهر' : 'مقدّم', nn(x['pd']) != 0 ? egp(nn(x['pd'])) : '', '${f1(hm)}h', (r != 0 && nn(x['fee']) != 0) ? '${egp(r)}/h' : '—'];
-    }).toList();
-    return ACard(title: 'إحصائيات الشغل والدخل · آخر 8 أسابيع', children: [
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        side('Ideal · المخطط', [_big('ساعات الأسبوع', '${f1(nn(I['weekly_h']))} h'), _big('ساعات اليوم', '${f1(nn(I['daily_h']))} h')]),
-        Container(width: 1, height: 130, color: kGbd),
-        side('Actual · الفعلي', [_big('ساعات الأسبوع', '${f1(nn(A['weekly_h']))} h'), _big('ساعات اليوم', '${f1(nn(A['daily_h']))} h')]),
-      ]),
-      const Divider(color: kGbd, height: 18),
-      Wrap(runSpacing: 4, children: [
-        SizedBox(width: 150, child: _big('متوسط طول السيشن', '${f1(nn(A['avg_min']))} دقيقة', cnt('avg'))),
-        SizedBox(width: 150, child: _big('سعر الساعة · الدقيقة', rate != 0 ? '${egp(rate)} · ${f1(rate / 60)} ج' : '—', cnt('rate'))),
-        SizedBox(width: 150, child: _big('المتوقع شهريًا', egp(exp), Hint('${act.length} طالب مدفوع نشط'))),
-        SizedBox(width: 150, child: _big('دخل الشهر ده', egp(due), Hint('اتدفع ${egp(paid)} · متبقي ${egp(left)}${late ? ' · متأخر عن يوم 7' : ''}'))),
-      ]),
-      Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: const Text('تفاصيل · كل طالب', style: TextStyle(color: kInk2, fontSize: 12.5)),
-          children: [
-            Hint('المقدّم ($adv): دفع شهر النهارده في أول 7 أيام منه. آخر الشهر ($arr): دفع حساب الشهر اللي فات في أول 7 أيام من الشهر ده. المتأخرات مضافة على كل طالب.'),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 18,
-                headingRowHeight: 34,
-                dataRowMinHeight: 34,
-                dataRowMaxHeight: 40,
-                headingTextStyle: const TextStyle(color: kInk2, fontSize: 12),
-                dataTextStyle: const TextStyle(color: Th.cream, fontSize: 12.5),
-                columns: const [DataColumn(label: Text('الطالب')), DataColumn(label: Text('الاشتراك')), DataColumn(label: Text('الدفع')), DataColumn(label: Text('متأخر')), DataColumn(label: Text('ساعات/شهر')), DataColumn(label: Text('سعر الساعة'))],
-                rows: [for (final r in tableRows) DataRow(cells: [for (final c in r) DataCell(Text(c))])],
-              ),
-            ),
-          ],
+  void _list(String title, List<_St> L, {bool money = true}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (_) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .75),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(18), children: [
+            Text(title, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 8),
+            for (final x in L) KV(x.name, '${_hm(x.mins)} ساعة${money && x.money > 0 ? ' · ${egp(x.money)}' : ''}${x.why.isEmpty ? '' : ' · ${x.why}'}'),
+          ]),
         ),
       ),
-    ]);
+    );
   }
 
-  // ---------- usage cards ----------
-  Widget _block(String title, String k) {
-    final R = _rows!;
-    final a = R.where((r) => r.by(k) > 0).toList();
-    if (a.isEmpty) return ACard(title: title, children: const [Hint('لسه مفيش بيانات.')]);
-    final fmt = k == 'total' ? fB : fT;
-    final tot = a.fold<num>(0, (s, r) => s + r.by(k));
-    final hi = a.reduce((m, r) => r.by(k) > m.by(k) ? r : m), lo = a.reduce((m, r) => r.by(k) < m.by(k) ? r : m);
-    a.sort((x, y) => y.by(k).compareTo(x.by(k)));
-    return ACard(title: title, children: [
-      KV('الأكبر', '${hi.name} · ${fmt(hi.by(k))} · ${pc(hi.by(k), tot)}%'),
-      KV('الأقل (بين اللي استخدموا)', '${lo.name} · ${fmt(lo.by(k))} · ${pc(lo.by(k), tot)}%'),
-      KV('المتوسط', fmt(tot / a.length)),
-      KV('إجمالي', '${fmt(tot)} · ${a.length} طالب'),
-      const SizedBox(height: 8),
-      const Text('الترتيب بالنسبة', style: TextStyle(fontWeight: FontWeight.w800, color: Th.cream, fontSize: 13)),
-      for (final r in a) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: [Row(children: [Expanded(child: Text(r.name, style: const TextStyle(color: Th.cream))), Text('${fmt(r.by(k))} · ${pc(r.by(k), tot)}%', style: const TextStyle(fontWeight: FontWeight.w800, color: Th.cream))]), PBar(pc(r.by(k), tot).toDouble())])),
-    ]);
-  }
+  Widget _stat(String l, String v, {String? sub, VoidCallback? onTap}) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l, style: const TextStyle(color: kInk2, fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(v, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w900, fontSize: 17)),
+              if (sub != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(sub, style: TextStyle(color: kInk2, fontSize: 11, decoration: onTap != null ? TextDecoration.underline : null))),
+            ]),
+          ),
+        ),
+      );
 
-  Widget _catsCard() {
-    final ct = _cats.map((c) => (c.$2, _rows!.fold<num>(0, (s, r) => s + r.cat(c.$1)))).toList();
-    final tot = ct.fold<num>(0, (s, c) => s + c.$2);
-    ct.sort((a, b) => b.$2.compareTo(a.$2));
-    return ACard(title: 'الأكتر استخداماً (كل الطلاب)', children: [
-      if (tot <= 0) const Hint('لسه مفيش بيانات.'),
-      if (tot > 0) for (final c in ct) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: [Row(children: [Expanded(child: Text(c.$1, style: const TextStyle(color: Th.cream))), Text('${fB(c.$2)} · ${pc(c.$2, tot)}%', style: const TextStyle(fontWeight: FontWeight.w800, color: Th.cream))]), PBar(pc(c.$2, tot).toDouble())])),
-    ]);
-  }
-
-  String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  Widget _general() {
-    final db = nn(_g['db']), st = nn(_g['st']);
-    final R = _rows!;
-    final a = R.where((r) => r.total > 0).toList();
-    final today = DateTime.now();
-    String sg(num n) => '${n < 0 ? '−' : '+'}${fB(n.abs())}';
-    Widget grow(String label, DateTime start) {
-      if (_snaps.isEmpty) return KV(label, 'لسه مفيش جرد');
-      final sd = _day(start);
-      final base = _snaps.reversed.firstWhere((x) => ss(x['day']).compareTo(sd) <= 0, orElse: () => _snaps.first);
-      final part = ss(base['day']).compareTo(sd) > 0;
-      return KV(label, 'داتابيز ${sg(db - nn(base['db_bytes']))} · تخزين ${sg(st - nn(base['storage_bytes']))}${part ? ' (من ${base['day']})' : ''}');
+  Widget _report() {
+    final all = _months();
+    List<String> P;
+    String title;
+    if (_sel == 'all') {
+      P = all;
+      title = 'لحد دلوقتي (Overall)';
+    } else if (_sel.startsWith('y:')) {
+      final y = _sel.substring(2);
+      P = all.where((m) => m.startsWith(y) && m.compareTo(_cur) < 0).toList();
+      title = 'سنة $y (الشهور اللي خلصت بس)';
+    } else {
+      P = [_sel.substring(2)];
+      title = _mname(P.first);
     }
+    if (P.isEmpty) return const ACard(children: [Hint('مفيش شهور خلصت لسه.')]);
+    final inP = P.toSet();
+    final sess = _s!.where((x) => inP.contains(x.month)).toList();
+    final bills = _b.where((x) => inP.contains(x.period)).toList();
+    final hasBills = bills.any((x) => x.status == 'paid');
 
-    Widget use(String t, num u, num l) => Column(children: [KV(t, '${fB(u)} من ${fB(l)} · ${pc(u, l)}%'), PBar(pc(u, l).toDouble()), KV('الباقي', fB((l - u) < 0 ? 0 : l - u))]);
-    final avg = a.isEmpty ? 0 : a.fold<num>(0, (s, r) => s + r.total) / a.length;
-    final hi = a.isEmpty ? null : a.reduce((m, r) => r.total > m.total ? r : m);
-    return Column(children: [
-      ACard(title: 'قاعدة البيانات', children: [use('الداتابيز', db, _limDb)]),
-      ACard(title: 'الملفات (Storage)', children: [use('التخزين', st, _limSt), KV('عدد الملفات', '${nn(_g['files']).round()}')]),
-      ACard(title: 'استخدام الطلاب', children: [if (hi == null) const Hint('لسه مفيش بيانات.') else ...[KV('متوسط كل طالب', fB(avg)), KV('أقصى استخدام', '${hi.name} · ${fB(hi.total)}')]]),
-      ACard(title: 'الزيادة بالزمن', children: [
-        grow('النهارده', DateTime(today.year, today.month, today.day)),
-        grow('آخر 7 أيام', today.subtract(const Duration(days: 7))),
-        grow('آخر 30 يوم', today.subtract(const Duration(days: 30))),
-        grow('آخر شهرين', today.subtract(const Duration(days: 60))),
-        grow('الشهر الحالي', DateTime(today.year, today.month, 1)),
-        KV('من يوم ما بدأنا', 'داتابيز ${fB(db)} · تخزين ${fB(st)}'),
-        Hint(_snaps.isNotEmpty ? 'الجرد اليومي شغال من ${_snaps.first['day']} (كل يوم 12 بالليل بتوقيت القاهرة). أي فترة أطول من كده بتتحسب من أول جرد. الحدود (${fB(_limDb)} للداتابيز و ${fB(_limSt)} للتخزين) على باقة Free.' : 'الجرد اليومي لسه ماسجلش حاجة. الحدود (${fB(_limDb)} للداتابيز و ${fB(_limSt)} للتخزين) على باقة Free.'),
+    // per student & month: counted only when that month's bill is paid (or there are no bills at all)
+    final paidCell = {for (final x in bills.where((x) => x.status == 'paid')) '${x.sid}|${x.period}'};
+    final inc = <String, _St>{}, out = <String, _St>{};
+    _St get(Map<String, _St> m, String id) => m.putIfAbsent(id, () => _St(_names[id] ?? '?'));
+    for (final x in sess) {
+      final ok = !hasBills || paidCell.contains('${x.sid}|${x.month}');
+      if (ok) {
+        get(inc, x.sid).mins += x.mins;
+      } else {
+        get(out, x.sid).mins += x.mins;
+      }
+    }
+    num money = 0;
+    for (final x in bills) {
+      if (x.status == 'paid') {
+        money += x.amount;
+        get(inc, x.sid).money += x.amount;
+      } else {
+        final o = get(out, x.sid);
+        o.why = x.status == 'open' ? 'لسه ما دفعش' : (x.status == 'waived' ? 'معفي' : x.status);
+      }
+    }
+    for (final e in out.entries) {
+      if (e.value.why.isEmpty) e.value.why = 'من غير فاتورة';
+    }
+    // students that had a paid bill but also unpaid ones in other months stay in "out" only for those months
+    inc.removeWhere((k, v) => v.mins == 0 && v.money == 0);
+    final I = inc.values.toList()..sort((a, b) => b.mins.compareTo(a.mins));
+    final O = out.values.toList()..sort((a, b) => b.mins.compareTo(a.mins));
+    final totalMins = I.fold<num>(0, (a, x) => a + x.mins);
+
+    int days;
+    if (_sel == 'all') {
+      final firstM = all.last;
+      days = DateTime.now().difference(DateTime(int.parse(firstM.substring(0, 4)), int.parse(firstM.substring(5)), 1)).inDays + 1;
+    } else {
+      days = P.fold<int>(0, (a, m) => a + _daysIn(m));
+    }
+    final weeks = days / 7;
+    final weekly = totalMins / weeks;
+    final rateH = totalMins > 0 && money > 0 ? money / (totalMins / 60) : 0;
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ACard(title: title, children: [
+        Row(children: [
+          _stat('إجمالي الساعات', _h(totalMins), sub: 'من ${I.length} طالب ▾', onTap: () => _list('ساعات كل طالب · $title', I, money: hasBills)),
+          _stat('ساعات الأسبوع', _h(weekly), sub: 'متوسط ${f1(weeks)} أسبوع'),
+        ]),
+        if (hasBills) ...[
+          Row(children: [
+            _stat('اللي اتقبض', egp(money)),
+            _stat('الساعة', rateH > 0 ? egp(rateH) : '—', sub: rateH > 0 ? 'الدقيقة ${f1(rateH / 60)} ج' : null),
+          ]),
+        ] else
+          const Hint('بيانات الدفع للفترة دي مش موجودة، فالفلوس وسعر الساعة مش معروضين.'),
+        if (!hasBills) const Hint('الساعات فوق لكل اللي حضروا في الفترة دي.'),
       ]),
+      if (O.isNotEmpty && hasBills)
+        ACard(title: 'برّه الحسبة', children: [
+          const Hint('الطلبة دول مش محسوبين في الساعات ولا الفلوس لأن فاتورتهم مش مدفوعة أو مش موجودة.'),
+          for (final x in O) KV(x.name, '${x.why}${x.mins > 0 ? ' · ${_hm(x.mins)} ساعة' : ''}'),
+        ]),
+      if (I.isNotEmpty)
+        ACard(title: 'ساعات كل طالب', children: [
+          for (final x in I) KV(x.name, '${_hm(x.mins)} ساعة${hasBills && x.money > 0 ? ' · ${egp(x.money)}' : ''}'),
+        ]),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final at = _at;
+    if (_err.isNotEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('❌ $_err', style: const TextStyle(color: Th.cream))));
+    if (_s == null) return const Center(child: CircularProgressIndicator(color: kAc));
+    final ms = _months();
+    final years = ms.map((m) => m.substring(0, 4)).toSet().toList()..sort((a, b) => b.compareTo(a));
     return RefreshIndicator(
       color: Th.onInk,
       backgroundColor: Th.cream,
       onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 30), children: [
-        _workCard(),
-        if (_err.isNotEmpty) ACard(children: [Text('❌ $_err', style: const TextStyle(color: Color(0xFFFF8A8A))), TextButton(onPressed: _load, child: const Text('حاول تاني'))]),
-        if (_rows == null && _err.isEmpty) const ACard(children: [Hint('جاري التحميل…')]),
-        if (_rows != null) ...[
-          ACard(children: [
-            Row(children: [
-              Expanded(child: Text('آخر تحديث للبيانات: ${at == null ? '—' : '${at.day}/${at.month} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'}${_snaps.isNotEmpty ? ' · آخر لقطة: ${_snaps.last['day']}' : ''}', style: const TextStyle(color: Th.cream, fontSize: 13))),
-              TextButton(onPressed: _load, child: const Text('تحديث')),
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 30), children: [
+        SizedBox(
+          height: 46,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              _chip('Overall', 'all'),
+              for (final y in years) Padding(padding: const EdgeInsets.only(left: 8), child: _chip('سنة $y', 'y:$y')),
+              for (final m in ms) Padding(padding: const EdgeInsets.only(left: 8), child: _chip(_mname(m), 'm:$m', locked: m.compareTo(_cur) >= 0)),
             ]),
-          ]),
-          _block('استخدام التخزين في Supabase', 'total'),
-          _catsCard(),
-          _block('وقت استخدام التطبيق', 'time'),
-          const Hint('افتح Employees واختار طالب عشان تشوف تفاصيله.'),
-          _general(),
-        ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        _report(),
       ]),
     );
   }
