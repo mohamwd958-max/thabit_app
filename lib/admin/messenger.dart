@@ -1,4 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -142,6 +148,12 @@ class _ChatPageState extends State<ChatPage> {
   final _c = TextEditingController(), _sc = ScrollController();
   Timer? _tm;
   int _lastN = -1;
+  final _rec = AudioRecorder();
+  bool _recording = false;
+  int _recS = 0;
+  Timer? _recT;
+  String? _recPath;
+  String? _folder;
 
   String get _q => 'trainee_messages?trainee=eq.${Uri.encodeComponent(widget.name)}';
 
@@ -155,6 +167,8 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _tm?.cancel();
+    _recT?.cancel();
+    _rec.dispose();
     _c.dispose();
     _sc.dispose();
     super.dispose();
@@ -220,6 +234,87 @@ class _ChatPageState extends State<ChatPage> {
     if (mounted) setState(() => _sending = false);
   }
 
+  String _mime(String ext) => const {'pdf': 'application/pdf', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif', 'm4a': 'audio/mp4', 'mp3': 'audio/mpeg', 'doc': 'application/msword', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'xls': 'application/vnd.ms-excel', 'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'txt': 'text/plain'}[ext.toLowerCase()] ?? 'application/octet-stream';
+
+  void _toast(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  /// Uploads a file to storage bucket messenger/<student folder>/ and posts the message row (same as the website).
+  Future<void> _sendMedia(String kind, File f, String ext, {int dur = 0, String? name}) async {
+    if (widget.id == null) return _toast('الطالب ده ملوش ملف، مينفعش أبعت له ملفات.');
+    final size = await f.length();
+    if (size > 50 * 1024 * 1024) return _toast('الملف كبير (أقصى حاجة 50 ميجا)');
+    setState(() => _sending = true);
+    try {
+      _folder ??= await Adm.rpc('admin_msg_folder', {'p_trainee_id': widget.id}) as String?;
+      if (_folder == null || _folder!.length != 32) throw Exception('مفيش فولدر للطالب');
+      final path = '$_folder/${DateTime.now().millisecondsSinceEpoch}-${(DateTime.now().microsecond * 7919).toRadixString(36)}.$ext';
+      final r = await http.post(Uri.parse('$sbUrl/storage/v1/object/messenger/$path'), headers: {'apikey': sbKey, 'Authorization': 'Bearer $sbKey', 'Content-Type': _mime(ext), 'x-upsert': 'false'}, body: await f.readAsBytes());
+      if (r.statusCode >= 300) throw Exception('الرفع فشل (${r.statusCode})');
+      await Adm.post('trainee_messages', {'trainee': widget.name, 'sender': 'trainer', 'kind': kind, 'body': kind == 'file' ? (name ?? 'file.$ext') : null, 'media_bucket': 'messenger', 'media_path': path, 'duration_s': kind == 'audio' ? dur : null, 'quote': _quote.isEmpty ? null : (_quote.length > 500 ? _quote.substring(0, 500) : _quote)});
+      _quote = '';
+      await _pull();
+    } catch (e) {
+      _toast('ما اتبعتش: $e');
+    }
+    if (mounted) setState(() => _sending = false);
+  }
+
+  Future<void> _pick(bool image) async {
+    final r = await FilePicker.platform.pickFiles(type: image ? FileType.image : FileType.any, allowMultiple: false);
+    final x = r?.files.single;
+    if (x == null || x.path == null) return;
+    final ext = (x.extension ?? '').toLowerCase();
+    await _sendMedia(image ? 'image' : 'file', File(x.path!), ext.isEmpty ? (image ? 'jpg' : 'bin') : ext, name: x.name);
+  }
+
+  void _attach() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.image_outlined, color: Th.cream), title: const Text('صورة', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _pick(true); }),
+          ListTile(leading: const Icon(Icons.picture_as_pdf_outlined, color: Th.cream), title: const Text('PDF أو ملف', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _pick(false); }),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _recStart() async {
+    try {
+      if (!await _rec.hasPermission()) return _toast('اسمح للمايك عشان تسجّل');
+      final dir = await getTemporaryDirectory();
+      _recPath = '${dir.path}/vn-${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 32000, sampleRate: 22050, numChannels: 1), path: _recPath!);
+      setState(() {
+        _recording = true;
+        _recS = 0;
+      });
+      _recT = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _recS++));
+    } catch (e) {
+      _toast('التسجيل ما بدأش: $e');
+    }
+  }
+
+  Future<void> _recStop(bool send) async {
+    _recT?.cancel();
+    final dur = _recS;
+    String? p;
+    try {
+      p = await _rec.stop();
+    } catch (_) {}
+    setState(() => _recording = false);
+    if (!send || p == null) {
+      if (p != null) File(p).delete().catchError((_) => File(p!));
+      return;
+    }
+    if (dur < 1) return _toast('التسجيل قصير أوي');
+    await _sendMedia('audio', File(p), 'm4a', dur: dur);
+    File(p).delete().catchError((_) => File(p!));
+  }
+
   Future<void> _mark(Map m, String kind, [String? emoji]) async {
     if (widget.id == null) return;
     try {
@@ -264,7 +359,14 @@ class _ChatPageState extends State<ChatPage> {
       final u = _mediaUrl(m);
       body = u.isEmpty ? const Text('صورة', style: TextStyle(color: Th.cream)) : GestureDetector(onTap: () => showDialog<void>(context: context, builder: (_) => Dialog(backgroundColor: Colors.black, child: InteractiveViewer(child: Image.network(u)))), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(u, width: 220, fit: BoxFit.cover, loadingBuilder: (c, w, p) => p == null ? w : const SizedBox(width: 220, height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))), errorBuilder: (_, __, ___) => const Text('الصورة ما اتحمّلتش', style: TextStyle(color: kInk2)))));
     } else if (k == 'file') {
-      body = SelectableText('📎 ${ss(m['body']).isEmpty ? _mediaUrl(m) : m['body']}', style: const TextStyle(color: Th.cream, fontSize: 14));
+      body = GestureDetector(
+        onTap: () => launchUrl(Uri.parse(_mediaUrl(m)), mode: LaunchMode.externalApplication),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.insert_drive_file_outlined, color: Th.cream, size: 22),
+          const SizedBox(width: 8),
+          Flexible(child: Text(ss(m['body']).isEmpty ? 'ملف' : ss(m['body']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.cream, fontSize: 14, decoration: TextDecoration.underline))),
+        ]),
+      );
     } else {
       body = SelectableText(ss(mk['ed']).isNotEmpty ? ss(mk['ed']) : ss(m['body']), style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.45));
     }
@@ -329,11 +431,24 @@ class _ChatPageState extends State<ChatPage> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(children: [
-              Expanded(child: TextField(controller: _c, minLines: 1, maxLines: 5, style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)))),
-              const SizedBox(width: 8),
-              GestureDetector(onTap: _send, child: Container(width: 44, height: 44, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: _sending ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black)) : const Icon(Icons.send_rounded, color: Colors.black, size: 20))),
-            ]),
+            child: _recording
+                ? Row(children: [
+                    GestureDetector(onTap: () => _recStop(false), child: const Icon(Icons.delete_outline, color: Color(0xFFF87171), size: 26)),
+                    const SizedBox(width: 12),
+                    Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle)),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('بسجّل… ${_recS ~/ 60}:${(_recS % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))),
+                    GestureDetector(onTap: () => _recStop(true), child: Container(width: 44, height: 44, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: const Icon(Icons.send_rounded, color: Colors.black, size: 20))),
+                  ])
+                : Row(children: [
+                    GestureDetector(onTap: _sending ? null : _attach, child: const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.attach_file, color: Th.cream, size: 24))),
+                    Expanded(child: TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)))),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: _sending ? null : (_c.text.trim().isEmpty ? _recStart : _send),
+                      child: Container(width: 44, height: 44, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: _sending ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black)) : Icon(_c.text.trim().isEmpty ? Icons.mic : Icons.send_rounded, color: Colors.black, size: 22)),
+                    ),
+                  ]),
           ),
         ),
       ]),
