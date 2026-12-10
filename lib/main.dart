@@ -52,8 +52,9 @@ class ThabitApp extends StatelessWidget {
         theme: buildTheme(l == 'ar'),
         builder: (context, child) => Directionality(
           textDirection: l == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-          child: child!,
+          child: UpdateHost(child: child!),
         ),
+        navigatorKey: navKey,
         home: const _Gate(),
       ),
     );
@@ -75,9 +76,6 @@ class _GateState extends State<_Gate> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(seconds: 2), () {
-          if (mounted) checkForUpdate(context);
-        }));
   }
 
   void _refresh() => setState(() => _s = _load());

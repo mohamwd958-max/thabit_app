@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,8 +11,19 @@ import 'theme.dart';
 const int kBuild = int.fromEnvironment('BUILD_NUMBER', defaultValue: 0);
 const _repo = 'mohamwd958-max/thabit_app';
 
-/// Android only: asks GitHub for the latest release; if it is newer than this build, offers to update in place.
-Future<void> checkForUpdate(BuildContext context) async {
+class UpdateInfo {
+  final String url;
+  final int n;
+  const UpdateInfo(this.url, this.n);
+}
+
+/// Non-null when a newer build exists. Shown as a tiny badge; never forced.
+final ValueNotifier<UpdateInfo?> updateAvailable = ValueNotifier(null);
+final GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
+bool _dialogOpen = false;
+
+/// Android only: asks GitHub for the latest release and remembers it if newer than this build.
+Future<void> refreshUpdate() async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || kBuild == 0) return;
   try {
     final r = await http.get(Uri.parse('https://api.github.com/repos/$_repo/releases/latest'), headers: {'Accept': 'application/vnd.github+json'});
@@ -24,9 +36,96 @@ Future<void> checkForUpdate(BuildContext context) async {
     for (final a in (d['assets'] as List? ?? [])) {
       if (a is Map && (a['name'] as String? ?? '').endsWith('.apk')) url = a['browser_download_url'] as String? ?? '';
     }
-    if (url.isEmpty || !context.mounted) return;
-    await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => _UpdateDialog(url: url, n: n));
+    if (url.isNotEmpty) updateAvailable.value = UpdateInfo(url, n);
   } catch (_) {}
+}
+
+/// Opens the update choice (Update / Later / Not interested). Dismissing it changes nothing.
+Future<void> showUpdatePrompt() async {
+  final u = updateAvailable.value, ctx = navKey.currentContext;
+  if (u == null || ctx == null || _dialogOpen) return;
+  _dialogOpen = true;
+  await showDialog<void>(context: ctx, builder: (_) => _UpdateDialog(url: u.url, n: u.n));
+  _dialogOpen = false;
+}
+
+/// Wraps the app: tiny badge when an update exists, and a gentle reminder each time the app is reopened.
+class UpdateHost extends StatefulWidget {
+  final Widget child;
+  const UpdateHost({super.key, required this.child});
+  @override
+  State<UpdateHost> createState() => _UpdateHostState();
+}
+
+class _UpdateHostState extends State<UpdateHost> with WidgetsBindingObserver {
+  DateTime? _away;
+  bool _hidden = false; // "not interested" for this session
+  Timer? _tm;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.delayed(const Duration(seconds: 3), () async {
+      await refreshUpdate();
+      if (mounted && updateAvailable.value != null) showUpdatePrompt();
+    });
+    _tm = Timer.periodic(const Duration(minutes: 30), (_) => refreshUpdate());
+  }
+
+  @override
+  void dispose() {
+    _tm?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) async {
+    if (s == AppLifecycleState.paused) {
+      _away = DateTime.now();
+    } else if (s == AppLifecycleState.resumed) {
+      final long = _away != null && DateTime.now().difference(_away!).inMinutes >= 5;
+      _away = null;
+      await refreshUpdate();
+      if (long && mounted && updateAvailable.value != null) {
+        setState(() => _hidden = false);
+        showUpdatePrompt();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      widget.child,
+      ValueListenableBuilder<UpdateInfo?>(
+        valueListenable: updateAvailable,
+        builder: (_, u, __) {
+          if (u == null || _hidden) return const SizedBox.shrink();
+          return Positioned(
+            top: 3,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                onTap: showUpdatePrompt,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(color: const Color(0xCC17171A), borderRadius: BorderRadius.circular(99), border: Border.all(color: const Color(0x5534D399))),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF34D399), shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Text(t('upd_badge'), style: const TextStyle(color: Th.cream, fontSize: 10.5, fontWeight: FontWeight.w700, decoration: TextDecoration.none)),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ]);
+  }
 }
 
 class _UpdateDialog extends StatefulWidget {
@@ -91,6 +190,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (!_go && _msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_msg, style: const TextStyle(color: Color(0xFFFF8A8A)))),
       ]),
       actions: [
+        if (!_go) TextButton(onPressed: () {
+          updateAvailable.value = null;
+          Navigator.of(context).pop();
+        }, child: Text(t('upd_no'), style: const TextStyle(color: Th.muted))),
         if (!_go) TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t('upd_later'), style: const TextStyle(color: Th.muted))),
         if (!_go) FilledButton(onPressed: _start, style: FilledButton.styleFrom(minimumSize: const Size(120, 44)), child: Text(t('upd_now'))),
       ],
