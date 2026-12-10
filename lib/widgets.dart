@@ -26,7 +26,7 @@ class Glass extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: blur ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22), child: box) : box,
+      child: BackdropFilter(filter: ImageFilter.blur(sigmaX: blur ? 22 : 0.01, sigmaY: blur ? 22 : 0.01), child: box),
     );
   }
 }

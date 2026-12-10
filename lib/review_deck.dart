@@ -229,6 +229,7 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
     final face = angle > pi / 2;
     final read = _read.contains(i);
     return Positioned(
+      key: ValueKey('card$i'),
       left: x - w / 2,
       top: y - h / 2,
       width: w,
