@@ -57,6 +57,24 @@ class Adm {
     if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
   }
 
+  /// Exact row count of a table query (Content-Range), so we can prove nothing is missing.
+  static Future<int> count(String path) async {
+    final r = await http.get(Uri.parse('$sbUrl/rest/v1/$path'), headers: {...await _h(), 'Prefer': 'count=exact', 'Range': '0-0'});
+    final m = RegExp(r'/(\d+)$').firstMatch(r.headers['content-range'] ?? '');
+    return m == null ? -1 : int.parse(m[1]!);
+  }
+
+  /// Every row, 1000 at a time (PostgREST caps one reply at 1000).
+  static Future<List<Map<String, dynamic>>> all(String path) async {
+    final out = <Map<String, dynamic>>[];
+    for (var o = 0;; o += 1000) {
+      final d = await get('$path&limit=1000&offset=$o') as List;
+      out.addAll(d.map((e) => Map<String, dynamic>.from(e as Map)));
+      if (d.length < 1000) break;
+    }
+    return out;
+  }
+
   static Future<void> delete(String path) async {
     final r = await http.delete(Uri.parse('$sbUrl/rest/v1/$path'), headers: await _h());
     if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
