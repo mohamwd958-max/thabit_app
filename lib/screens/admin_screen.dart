@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../admin/ui.dart';
 import '../widgets.dart';
 import '../admin/dashboard.dart';
+import '../admin/updates_page.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -239,6 +240,8 @@ class _AdminScreenState extends State<AdminScreen> {
                   key: ValueKey(_isBucket(_page) ? 'bk' : _page),
                   child: _page == 'dash'
                       ? const DashboardPage()
+                      : _page == 'ann'
+                          ? const UpdatesPage()
                       : _isBucket(_page)
                           ? Column(children: [
                               SizedBox(
