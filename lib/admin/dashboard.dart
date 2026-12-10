@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'employees.dart';
 import 'open_tab.dart';
 import 'overall.dart';
+import 'revision.dart';
+import 'waves.dart';
 import 'ui.dart';
 import '../theme.dart';
 
@@ -42,8 +44,8 @@ class _DashboardPageState extends State<DashboardPage> {
           }),
           const OverallTab(),
           const EmployeesTab(),
-          _soon('Waves'),
-          _soon('Revision'),
+          const WavesTab(),
+          const RevisionTab(),
         ]),
       ),
     ]);
