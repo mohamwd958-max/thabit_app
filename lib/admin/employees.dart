@@ -1,0 +1,228 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../theme.dart';
+import 'adm.dart';
+import 'ui.dart';
+
+String _norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9؀-ۿ]'), '');
+
+String? _col(Map r, String k) {
+  final n = _norm(k);
+  for (final c in r.keys) {
+    if (c == k) return c as String;
+  }
+  for (final c in r.keys) {
+    if (_norm('$c') == n) return c as String;
+  }
+  if (k == 'status_as_of_today') {
+    for (final c in r.keys) {
+      if (RegExp('status', caseSensitive: false).hasMatch('$c')) return c as String;
+    }
+  }
+  return null;
+}
+
+dynamic _val(Map r, String k) {
+  final c = _col(r, k);
+  return c == null ? null : r[c];
+}
+
+/// Same grouping rules as the website: [group key, raw status text].
+(String, String) _stat(Map r) {
+  final raw = ss(_val(r, 'status_as_of_today')).trim(), s = raw.toLowerCase();
+  if (s.isEmpty) return ('active', '');
+  if (RegExp(r'terminat|منته|ملغ|مفصول').hasMatch(s)) return ('terminated', raw);
+  if (RegExp(r'paus|موقوف|متوقف|ايقاف|إيقاف|وقف').hasMatch(s)) return ('paused', raw);
+  if (RegExp(r'past|سابق|قديم').hasMatch(s)) return ('past', raw);
+  if (RegExp(r'pend|انتظار|منتظر|معلق').hasMatch(s)) return ('pending', raw);
+  if (RegExp(r'^(active|نشط|شغال|شغّال|فعال|مفعل)').hasMatch(s)) return ('active', raw);
+  return ('x:${s.replaceAll(RegExp(r'\s+'), ' ')}', raw);
+}
+
+String _type(dynamic v) {
+  final s = ss(v).toLowerCase();
+  return RegExp(r'^full|كامل').hasMatch(s) ? 'full' : (RegExp(r'^part|جزئ').hasMatch(s) ? 'part' : '');
+}
+
+const _base = [('active', 'Active · شغّالين'), ('pending', 'Pending · منتظرين'), ('paused', 'Paused · موقوفين'), ('past', 'Past · سابقين'), ('terminated', 'Terminated · منتهي')];
+
+/// Dashboard > Employees > Trainees: every student grouped by status, search, tap to open the quick card.
+class EmployeesTab extends StatefulWidget {
+  const EmployeesTab({super.key});
+  @override
+  State<EmployeesTab> createState() => _EmployeesTabState();
+}
+
+class _EmployeesTabState extends State<EmployeesTab> {
+  List<Map<String, dynamic>>? _rows;
+  Map<String, Map<String, dynamic>> _logins = {};
+  final Set<String> _showPw = {};
+  String _q = '', _open = '', _msg = '', _err = '';
+  bool _busy = false;
+  int _sub = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await Adm.get('basic_info?select=*&order=trainee.asc');
+      final rows = (r as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (!mounted) return;
+      setState(() {
+        _rows = rows;
+        _err = '';
+      });
+      Adm.rpc('admin_list_trainee_logins').then((d) {
+        if (d is List && mounted) {
+          setState(() => _logins = {for (final x in d) '${(x as Map)['out_trainee_id']}': Map<String, dynamic>.from(x)});
+        }
+      }).catchError((_) {});
+    } catch (e) {
+      if (mounted) setState(() => _err = '$e');
+    }
+  }
+
+  String _name(Map r) => ss(_val(r, 'trainee')).isEmpty ? (ss(_val(r, 'name')).isEmpty ? '?' : ss(_val(r, 'name'))) : ss(_val(r, 'trainee'));
+
+  Future<void> _setType(Map<String, dynamic> r, String v) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _msg = 'Saving…';
+    });
+    try {
+      await Adm.patch('basic_info?id=eq.${Uri.encodeComponent('${r['id']}')}', {'attendance_type': v});
+      r['attendance_type'] = v;
+      _msg = 'Saved ✓';
+    } catch (e) {
+      _msg = '❌ $e';
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _soon() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الشاشة دي بتتنقل في الخطوة الجاية.')));
+
+  Widget _seg(Map<String, dynamic> r) {
+    final t = _type(r['attendance_type']);
+    Widget b(String label, String key, String v) => Expanded(
+          child: GestureDetector(
+            onTap: () => _setType(r, v),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: t == key ? Th.cream : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+              child: Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: t == key ? Th.onInk : Th.cream)),
+            ),
+          ),
+        );
+    return Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: kGbd)), child: Row(children: [b('Full-timer', 'full', 'Full-timer'), b('Part-timer', 'part', 'Part-timer')]));
+  }
+
+  Widget _loginBox(Map<String, dynamic> r) {
+    final id = '${r['id']}', l = _logins[id];
+    Widget wrap(List<Widget> c) => Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('بيانات الدخول', style: TextStyle(fontWeight: FontWeight.w800, color: Th.cream)), ...c]));
+    if (l == null) return wrap([const Hint('لسه ما اتعملش حساب للمتدرب ده. (إنشاء الحساب بيتنقل في الخطوة الجاية.)')]);
+    final pw = ss(l['out_password']), sh = _showPw.contains(id);
+    return wrap([
+      const SizedBox(height: 6),
+      Text('اسم المستخدم: ${l['out_username']}', textDirection: TextDirection.ltr, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700)),
+      if (pw.isNotEmpty) ...[
+        Row(children: [
+          Expanded(child: Text('الباسورد: ${sh ? pw : '••••••••••'}', textDirection: TextDirection.ltr, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))),
+          TextButton(onPressed: () => setState(() => sh ? _showPw.remove(id) : _showPw.add(id)), child: Text(sh ? 'إخفاء' : 'إظهار')),
+        ]),
+        TextButton(
+          onPressed: () async {
+            final m = 'أهلاً ${_name(r)}،\nده حسابك على منصة ثابت:\nالرابط: https://mohamwd958-max.github.io/portal.github.io/\nاسم المستخدم: ${l['out_username']}\nالباسورد: $pw\nمن فضلك ما تشاركش الباسورد مع أي حد.';
+            await Clipboard.setData(ClipboardData(text: m));
+            if (mounted) setState(() => _msg = 'اتنسخت ✓');
+          },
+          child: const Text('انسخ رسالة جاهزة للإرسال'),
+        ),
+      ] else
+        const Hint('الباسورد القديم مش محفوظ بشكل مقروء. إنشاء باسورد جديد بيتنقل في الخطوة الجاية.'),
+    ]);
+  }
+
+  Widget _row(Map<String, dynamic> r) {
+    final id = '${r['id']}', open = _open == id, nm = _name(r), t = _type(r['attendance_type']);
+    final dot = t == 'full' ? const Color(0xFF22C55E) : (t == 'part' ? const Color(0xFFF97316) : kGbd);
+    Widget act(String l) => GestureDetector(onTap: _soon, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(l, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))));
+    return Column(children: [
+      GestureDetector(
+        onTap: () => setState(() {
+          _open = open ? '' : id;
+          _msg = '';
+        }),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
+          child: Row(children: [
+            CircleAvatar(radius: 17, backgroundColor: const Color(0x1FFFFFFF), child: Text(nm.trim().isEmpty ? '?' : nm.trim()[0].toUpperCase(), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
+            const SizedBox(width: 12),
+            Expanded(child: Text(nm, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Th.cream))),
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+          ]),
+        ),
+      ),
+      if (open)
+        ACard(children: [
+          _seg(r),
+          _loginBox(r),
+          if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_msg, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [act('Profile'), act('Timeline'), act('المنهج'), act('الوسائط'), act('View page')]),
+        ]),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    final q = _q.trim().toLowerCase();
+    final groups = <(String, String)>[..._base];
+    final custom = <String, String>{};
+    if (rows != null) {
+      for (final r in rows) {
+        final s = _stat(r);
+        if (s.$1.startsWith('x:') && !custom.containsKey(s.$1)) custom[s.$1] = s.$2;
+      }
+    }
+    groups.addAll((custom.entries.toList()..sort((a, b) => a.value.compareTo(b.value))).map((e) => (e.key, e.value)));
+    return RefreshIndicator(
+      color: Th.onInk,
+      backgroundColor: Th.cream,
+      onRefresh: _load,
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 30), children: [
+        Row(children: [Pill('Trainees', _sub == 0, () => setState(() => _sub = 0)), const SizedBox(width: 10), Pill('Trainers', _sub == 1, () => setState(() => _sub = 1))]),
+        const SizedBox(height: 12),
+        if (_sub == 1) const Hint('قسم المدرّبين لسه تحت التجهيز.'),
+        if (_sub == 0) ...[
+          TextField(
+            onChanged: (v) => setState(() => _q = v),
+            style: const TextStyle(color: Th.cream),
+            decoration: InputDecoration(hintText: 'ابحث عن طالب…', hintStyle: const TextStyle(color: kInk2), filled: true, fillColor: const Color(0x14FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd))),
+          ),
+          const SizedBox(height: 10),
+          if (_err.isNotEmpty) Text('❌ $_err', style: const TextStyle(color: Color(0xFFFF8A8A))),
+          if (rows == null && _err.isEmpty) const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: Th.cream))),
+          if (rows != null)
+            for (final g in groups)
+              ...(() {
+                final list = rows.where((r) => _stat(r).$1 == g.$1 && (q.isEmpty || _name(r).toLowerCase().contains(q))).toList();
+                if (list.isEmpty) return <Widget>[];
+                return <Widget>[
+                  Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 4), child: Text('${g.$2} (${list.length})', style: const TextStyle(color: kInk2, fontWeight: FontWeight.w800, fontSize: 13))),
+                  for (final r in list) g.$1 == 'active' ? _row(r) : Opacity(opacity: 0.55, child: _row(r)),
+                ];
+              })(),
+        ],
+      ]),
+    );
+  }
+}

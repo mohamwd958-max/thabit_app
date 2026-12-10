@@ -1,0 +1,56 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../api.dart';
+
+num nn(dynamic v) => v is num ? v : (num.tryParse('${v ?? ''}') ?? 0);
+String ss(dynamic v) => v == null ? '' : '$v';
+
+String fB(num n) {
+  var v = n.toDouble();
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var i = 0;
+  while (v >= 1024 && i < 4) {
+    v /= 1024;
+    i++;
+  }
+  return '${i > 0 ? v.toStringAsFixed(v < 10 ? 2 : 1) : v.round()} ${u[i]}';
+}
+
+String fT(num s) {
+  final x = s.round();
+  final h = x ~/ 3600, m = (x % 3600) ~/ 60;
+  return h > 0 ? '${h}h ${m}m' : (m > 0 ? '${m}m' : '${x}s');
+}
+
+double pc(num x, num t) => t > 0 ? (x / t * 1000).round() / 10 : 0;
+String egp(num n) => '${n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')} ج';
+String f1(num n) => ((n * 10).round() / 10).toString();
+
+/// Calls to Supabase as the signed-in staff member (the token is refreshed when needed).
+class Adm {
+  static Future<Map<String, String>> _h() async {
+    final s = await StaffStore.load();
+    if (s == null) throw Exception('الجلسة انتهت، سجّل دخول تاني.');
+    return {'apikey': sbKey, 'Authorization': 'Bearer ${s.access}', 'Content-Type': 'application/json'};
+  }
+
+  static Future<dynamic> get(String path) async {
+    final r = await http.get(Uri.parse('$sbUrl/rest/v1/$path'), headers: await _h());
+    if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
+    return jsonDecode(r.body);
+  }
+
+  static Future<dynamic> rpc(String name, [Map<String, dynamic>? body]) async {
+    final r = await http.post(Uri.parse('$sbUrl/rest/v1/rpc/$name'), headers: await _h(), body: jsonEncode(body ?? {}));
+    if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
+    return r.body.isEmpty ? null : jsonDecode(r.body);
+  }
+
+  static Future<void> patch(String path, Map<String, dynamic> body) async {
+    final r = await http.patch(Uri.parse('$sbUrl/rest/v1/$path'), headers: {...await _h(), 'Prefer': 'return=minimal'}, body: jsonEncode(body));
+    if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
+  }
+}
+
+/// Shared look of the admin cards (same dark glass as the website).
+const kCardBg = 0x14FFFFFF;

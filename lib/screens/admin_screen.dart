@@ -5,6 +5,7 @@ import '../strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_screen.dart';
+import '../admin/dashboard.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -241,19 +242,11 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ]),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Row(children: [
-                _stat(t('stat_total'), _rows == null ? '–' : '$total', Th.cream),
-                const SizedBox(width: 12),
-                _stat(t('stat_active'), _rows == null ? '–' : '$act', const Color(0xFF4ADE80)),
-              ]),
-            ),
             const SizedBox(height: 10),
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: KeyedSubtree(key: ValueKey(_page), child: _page == 'dash' ? _students() : _soonBody(Icons.construction_outlined, _title(_page))),
+                child: KeyedSubtree(key: ValueKey(_page), child: _page == 'dash' ? const DashboardPage() : _soonBody(Icons.construction_outlined, _title(_page))),
               ),
             ),
             _bottomBar(),
