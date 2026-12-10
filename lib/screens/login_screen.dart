@@ -568,7 +568,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.5.6', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.5.7', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );

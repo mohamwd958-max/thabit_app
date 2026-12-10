@@ -35,6 +35,20 @@ class SessionOps {
     } catch (_) {}
   }
 
+  /// Fixes the start / end of a finished session (live row + the banked daily_supply minutes).
+  static Future<void> setTimes(Map<String, dynamic> r, String st, String en) async {
+    final mn = minsBetween(st, en);
+    if (mn <= 0) throw Exception('النهاية لازم تكون بعد البداية');
+    await Adm.patch('session_live?id=eq.${r['id']}', {'start_time': '$st:00', 'end_time': '$en:00', 'updated_at': DateTime.now().toUtc().toIso8601String()});
+    final ex = await Adm.get('daily_supply?select=id&trainee_id=eq.${r['trainee_id']}&supply_date=eq.${r['day']}&limit=1');
+    final bd = {'start_time': st, 'end_time': en, 'total_minutes': mn};
+    if (ex is List && ex.isNotEmpty) {
+      await Adm.patch('daily_supply?id=eq.${ex[0]['id']}', bd);
+    } else {
+      await Adm.post('daily_supply', {'trainee_id': r['trainee_id'], 'supply_date': r['day'], 'session_number': r['session_number'], 'parts_count': 1, 'session_type': 'mono', ...bd});
+    }
+  }
+
   static Future<void> extend(Map<String, dynamic> r) =>
       Adm.patch('session_live?id=eq.${r['id']}', {'ask_at': null, 'ask_after_min': (nn(r['ask_after_min']) == 0 ? 60 : nn(r['ask_after_min'])) + 60, 'updated_at': DateTime.now().toUtc().toIso8601String()});
 

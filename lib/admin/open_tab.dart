@@ -79,12 +79,70 @@ class _OpenTabState extends State<OpenTab> {
   Future<void> _out(Map<String, dynamic> x) async {
     try {
       await SessionOps.punchOut(x);
+      final end = hms(DateTime.now());
+      if (mounted) await _editTimes(x, _t5(x['start_time']), _t5(end));
       await _load();
       final r = _pend.where((e) => '${e['id']}' == '${x['id']}');
       if (r.isNotEmpty && mounted) await _review(r.first);
     } catch (e) {
       _snack('ما اتحفظش: $e');
     }
+  }
+
+  /// Right after Punch out: keep the times or fix them (e.g. punched in/out late or early).
+  Future<void> _editTimes(Map<String, dynamic> x, String st0, String en0) async {
+    var st = st0, en = en0;
+    String err = '';
+    TimeOfDay tod(String v) => TimeOfDay(hour: int.tryParse(v.split(':')[0]) ?? 0, minute: int.tryParse(v.split(':')[1]) ?? 0);
+    String fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dctx) => StatefulBuilder(builder: (c, setS) {
+        Widget row(String l, String v, void Function(String) f) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Expanded(child: Text(l, style: const TextStyle(color: kInk2))),
+                GestureDetector(
+                  onTap: () async {
+                    final t = await showTimePicker(context: c, initialTime: tod(v));
+                    if (t != null) setS(() => f(fmt(t)));
+                  },
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(v, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
+                ),
+              ]),
+            );
+        final m = minsBetween(st, en);
+        return AlertDialog(
+          backgroundColor: const Color(0xFF17171A),
+          title: const Text('السيشن خلصت. تعدّل الوقت؟', style: TextStyle(color: Th.cream, fontSize: 16, fontWeight: FontWeight.w800)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            row('البداية', st, (v) => st = v),
+            row('النهاية', en, (v) => en = v),
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text(m > 0 ? 'المدة: ${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}' : 'النهاية لازم تكون بعد البداية', style: TextStyle(color: m > 0 ? kInk2 : const Color(0xFFF87171), fontSize: 12.5))),
+            if (err.isNotEmpty) Text(err, style: const TextStyle(color: Color(0xFFF87171), fontSize: 12)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dctx), child: const Text('سيبها زي ما هي')),
+            FilledButton(
+              onPressed: m <= 0
+                  ? null
+                  : () async {
+                      if (st == st0 && en == en0) return Navigator.pop(dctx);
+                      try {
+                        await SessionOps.setTimes(x, st, en);
+                        x['start_time'] = '$st:00';
+                        if (dctx.mounted) Navigator.pop(dctx);
+                      } catch (e) {
+                        setS(() => err = '$e');
+                      }
+                    },
+              child: const Text('احفظ'),
+            ),
+          ],
+        );
+      }),
+    );
   }
 
   Future<void> _cont(Map<String, dynamic> x) async {
