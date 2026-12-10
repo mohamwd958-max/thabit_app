@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../strings.dart';
 import '../theme.dart';
+import '../admin/ui.dart';
 import '../widgets.dart';
-import 'home_screen.dart';
 import '../admin/dashboard.dart';
-import '../notify.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -70,6 +69,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ('phr', 'Phrases bucket'),
   ];
   String _page = 'dash';
+  bool _isBucket(String id) => _bucketItems.any((e) => e.$1 == id);
   bool _sub = false;
 
   static const _ac = Color(0xFF34D399), _pn = Color(0xF01A1A1E), _gbd = Color(0x24FFFFFF), _gbg = Color(0x14FFFFFF), _ink2 = Color(0xB3ECE8DF);
@@ -82,7 +82,10 @@ class _AdminScreenState extends State<AdminScreen> {
         if (out) {
           widget.onLogout();
         } else if (id == 'g:bk') {
-          setState(() => _sub = !_sub);
+          setState(() {
+            if (!_isBucket(_page)) _page = 'path:cur';
+            _sub = false;
+          });
         } else {
           setState(() {
             _page = id;
@@ -212,42 +215,6 @@ class _AdminScreenState extends State<AdminScreen> {
               child: Row(textDirection: TextDirection.ltr, children: [
                 Image.asset('assets/logo_white.png', width: 30, height: 30),
                 const Spacer(),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (ctx) => HomeScreen(profile: const {'trainee': 'Admin'}, onLogout: () async => Navigator.of(ctx).pop()),
-                  )),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0x33FFFFFF))),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.home_outlined, size: 15, color: Th.cream),
-                      const SizedBox(width: 4),
-                      Text(t('back_home'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Th.cream)),
-                    ]),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                IconButton(
-                  tooltip: 'Notification preview',
-                  icon: const Icon(Icons.notifications_none, size: 22, color: Th.cream),
-                  onPressed: () => showModalBottomSheet(
-                    context: context,
-                    backgroundColor: const Color(0xF01A1A1E),
-                    builder: (ctx) => SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          const Text('معاينة الإشعارات', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 17)),
-                          const SizedBox(height: 4),
-                          const Text('بعد ما تدوس، اطلع من التطبيق واسحب شريط الإشعارات. هيظهر بعد 5 ثواني.', style: TextStyle(color: Th.muted, fontSize: 13)),
-                          const SizedBox(height: 14),
-                          ListTile(leading: const Icon(Icons.mic_none, color: Th.cream), title: const Text('رسالة صوتية', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(ctx); Future.delayed(const Duration(seconds: 5), () => Notify.voice()); }),
-                          ListTile(leading: const Icon(Icons.campaign_outlined, color: Th.cream), title: const Text('تحديث / Feed', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(ctx); Future.delayed(const Duration(seconds: 5), () => Notify.feed()); }),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
                 const LangButton(),
                 IconButton(onPressed: widget.onLogout, tooltip: t('logout'), icon: const Icon(Icons.logout, size: 20, color: Th.muted)),
               ]),
@@ -268,13 +235,33 @@ class _AdminScreenState extends State<AdminScreen> {
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: KeyedSubtree(key: ValueKey(_page), child: _page == 'dash' ? const DashboardPage() : _soonBody(Icons.construction_outlined, _title(_page))),
+                child: KeyedSubtree(
+                  key: ValueKey(_isBucket(_page) ? 'bk' : _page),
+                  child: _page == 'dash'
+                      ? const DashboardPage()
+                      : _isBucket(_page)
+                          ? Column(children: [
+                              SizedBox(
+                                height: 46,
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                                    itemCount: _bucketItems.length,
+                                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                                    itemBuilder: (_, i) => Center(child: Pill(_bucketItems[i].$2, _page == _bucketItems[i].$1, () => setState(() => _page = _bucketItems[i].$1))),
+                                  ),
+                                ),
+                              ),
+                              Expanded(child: _soonBody(Icons.construction_outlined, _title(_page))),
+                            ])
+                          : _soonBody(Icons.construction_outlined, _title(_page)),
+                ),
               ),
             ),
             _bottomBar(),
             ]),
-            if (_sub) Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => setState(() => _sub = false))),
-            if (_sub) _subPanel(),
           ]),
         ),
       ),

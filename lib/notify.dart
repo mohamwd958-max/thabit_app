@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -17,15 +18,15 @@ class Notify {
     } catch (_) {}
   }
 
-  static const _accent = Color(0xFFECE8DF);
 
   static Future<void> voice({String from = 'Mohamed Fedawy', String length = '0:23'}) async {
     if (!_ready) return;
+    final mic = ByteArrayAndroidBitmap((await rootBundle.load('assets/mic_note.png')).buffer.asUint8List());
     final person = Person(name: from, important: true);
     await _p.show(
       101,
       from,
-      '🎤 Voice message · $length',
+      'Voice message · $length',
       NotificationDetails(
         android: AndroidNotificationDetails(
           'thabit_voice',
@@ -33,9 +34,9 @@ class Notify {
           channelDescription: 'Voice messages from your trainer',
           importance: Importance.high,
           priority: Priority.high,
-          color: _accent,
           category: AndroidNotificationCategory.message,
-          styleInformation: MessagingStyleInformation(Person(name: 'You'), messages: [Message('🎤 Voice message · $length', DateTime.now(), person)]),
+          largeIcon: mic,
+          styleInformation: MessagingStyleInformation(Person(name: 'You'), messages: [Message('Voice message · $length', DateTime.now(), person)]),
         ),
       ),
     );
@@ -54,7 +55,6 @@ class Notify {
           channelDescription: 'Updates and announcements',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          color: _accent,
           styleInformation: BigTextStyleInformation(body, contentTitle: title, summaryText: 'Updates'),
         ),
       ),

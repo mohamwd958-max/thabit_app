@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.5.4+21
+version: 0.5.5+22
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -14,6 +14,7 @@ dependencies:
   google_fonts: ^6.2.1
   ota_update: ^7.1.0
   flutter_local_notifications: ^17.2.4
+  flutter_secure_storage: ^9.2.2
 
 dev_dependencies:
   flutter_lints: ^4.0.0
@@ -37,6 +38,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo_white.png
+    - assets/mic_note.png
     - assets/logo_black.png
     - assets/welcome_bg.jpg
     - assets/be_thabit_bg.jpg

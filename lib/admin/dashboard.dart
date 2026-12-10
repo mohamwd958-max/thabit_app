@@ -26,7 +26,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(children: [
       SizedBox(
         height: 46,
-        child: ListView.separated(
+        child: Directionality(textDirection: TextDirection.ltr, child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           itemCount: tabs.length,
@@ -35,7 +35,7 @@ class _DashboardPageState extends State<DashboardPage> {
             child: Pill(tabs[i], _tab == i, () => setState(() => _tab = i),
                 badge: i == 0 && _open > 0 ? Container(padding: const EdgeInsets.symmetric(horizontal: 5), constraints: const BoxConstraints(minWidth: 17, minHeight: 17), alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFFEF4444), borderRadius: BorderRadius.circular(9)), child: Text('$_open', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800))) : null),
           ),
-        ),
+        )),
       ),
       Expanded(
         child: IndexedStack(index: _tab, children: [

@@ -8,6 +8,7 @@ import '../sky.dart';
 import '../eye.dart';
 import '../review_deck.dart';
 import 'dart:async';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math';
 import 'package:flutter/services.dart';
@@ -102,8 +103,20 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   }
 
   /// Asked once right after a successful sign-in, before the folding animation.
+  static const _vault = FlutterSecureStorage();
+
   Future<void> _askRemember() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    var uu = _u.text.trim();
+    if (uu.toLowerCase().endsWith('@thabit.com')) uu = uu.substring(0, uu.length - 11);
+    try {
+      final sp0 = await SharedPreferences.getInstance();
+      if (sp0.getBool('remember') == true && sp0.getString('last_user') == uu) {
+        await _vault.write(key: 'pw', value: _p.text); // already agreed: just keep the password fresh
+        return;
+      }
+    } catch (_) {}
+    if (!mounted) return;
     final yes = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -140,6 +153,9 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         var u = _u.text.trim();
         if (u.toLowerCase().endsWith('@thabit.com')) u = u.substring(0, u.length - 11);
         if (u.isNotEmpty) await sp.setString('last_user', u);
+        await _vault.write(key: 'pw', value: _p.text);
+      } else {
+        await _vault.delete(key: 'pw');
       }
     } catch (_) {}
   }
@@ -402,10 +418,18 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
           Padding(
             padding: const EdgeInsets.only(top: 8, left: 6),
             child: GestureDetector(
-              onTap: () {
+              onTap: () async {
                 _u.text = _lastUser!;
                 _u.selection = TextSelection.collapsed(offset: _u.text.length);
                 _onUser(_u.text);
+                String? pw;
+                try {
+                  pw = await _vault.read(key: 'pw');
+                } catch (_) {}
+                if (pw != null && pw.isNotEmpty && mounted && !_busy) {
+                  _p.text = pw;
+                  _go();
+                }
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -544,7 +568,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.5.4', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.5.5', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );
