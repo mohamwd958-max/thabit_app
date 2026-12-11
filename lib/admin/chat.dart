@@ -288,6 +288,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   int _recS = 0;
   Timer? _recT;
   String? _folder;
+  List<Map<String, dynamic>> _pins = [];
   int? _firstUnread;
   bool _firstLoad = true;
   late final AnimationController _sk = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
@@ -337,6 +338,10 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           }
         } catch (_) {}
       }
+      List<Map<String, dynamic>> pins = _pins;
+      try {
+        pins = await Adm.all('msg_pins?trainee=eq.${Uri.encodeComponent(widget.name)}&done_at=is.null&select=*&order=created_at.desc');
+      } catch (_) {}
       if (_firstLoad) {
         final u = m.where((e) => e['sender'] == 'trainee' && e['read_at'] == null).toList();
         _firstUnread = u.isEmpty ? null : (u.first['id'] as num).toInt();
@@ -349,6 +354,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       setState(() {
         _msgs = m;
         _mk = mk;
+        _pins = pins;
         _loaded = true;
       });
     } catch (_) {
@@ -440,6 +446,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.image_outlined, color: Th.cream), title: const Text('صورة', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _pick(true); }),
           ListTile(leading: const Icon(Icons.picture_as_pdf_outlined, color: Th.cream), title: const Text('PDF أو ملف', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _pick(false); }),
+          ListTile(leading: const Icon(Icons.task_alt, color: Th.cream), title: const Text('Task بمدّة (بتتثبّت فوق)', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _newTask(); }),
         ]),
       ),
     );
@@ -494,6 +501,124 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     }
   }
 
+  Map<String, dynamic>? _pinOf(Map m) {
+    for (final p in _pins) {
+      if (p['kind'] == 'pin' && '${p['message_id']}' == '${m['id']}') return p;
+    }
+    return null;
+  }
+
+  Future<void> _togglePin(Map<String, dynamic> m) async {
+    final ex = _pinOf(m);
+    try {
+      if (ex != null) {
+        await Adm.patch('msg_pins?id=eq.${ex['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
+      } else {
+        if (_pins.length >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
+        final t = ss(mk0(m)).isEmpty ? prevOf(m) : mk0(m);
+        await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'pin', 'message_id': m['id'], 'title': t.length > 140 ? t.substring(0, 140) : t});
+      }
+      await _pull();
+    } catch (e) {
+      _toast('$e');
+    }
+  }
+
+  String mk0(Map m) => ss(_mk['${m['id']}']?['ed']).isNotEmpty ? ss(_mk['${m['id']}']!['ed']) : prevOf(m);
+
+  Future<void> _newTask() async {
+    if (_pins.length >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
+    final c = TextEditingController();
+    var days = 3;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setS) => AlertDialog(
+          backgroundColor: const Color(0xFF17171A),
+          title: const Text('Task جديدة', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(controller: c, autofocus: true, maxLength: 140, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'المطلوب إيه؟')),
+            const SizedBox(height: 8),
+            const Text('المدة (بالأيام)', style: TextStyle(color: kInk2, fontSize: 12)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [for (final n in [1, 2, 3, 5, 7, 10]) ChoiceChip(label: Text('$n'), selected: days == n, onSelected: (_) => setS(() => days = n))]),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('ابعت'))],
+        ),
+      ),
+    );
+    if (ok != true || c.text.trim().isEmpty) return;
+    final title = c.text.trim();
+    try {
+      await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'task', 'title': title, 'days': days, 'due_at': DateTime.now().add(Duration(days: days)).toUtc().toIso8601String(), 'created_by': 'trainer'});
+      final t = _temp('text', body: '📌 Task: $title\n⏳ المدة: $days ${days == 1 ? 'يوم' : 'أيام'}');
+      await Adm.post('trainee_messages', {'trainee': widget.name, 'sender': 'trainer', 'kind': 'text', 'body': t['body']});
+      await _pull();
+      setState(() => _pend.remove(t));
+    } catch (e) {
+      _toast('$e');
+    }
+  }
+
+  void _pinOpen(Map<String, dynamic> p) {
+    final task = p['kind'] == 'task';
+    final left = task && p['due_at'] != null ? DateTime.parse('${p['due_at']}').toLocal().difference(DateTime.now()) : null;
+    showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: const Color(0xFF17171A),
+        title: Text(task ? 'Task' : 'رسالة مثبّتة', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SelectableText(ss(p['title']), style: const TextStyle(color: Th.cream, height: 1.5)),
+          if (left != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(left.isNegative ? 'عدّى ميعادها' : 'فاضل ${left.inDays > 0 ? '${left.inDays} يوم' : '${left.inHours} ساعة'}', style: TextStyle(color: left.isNegative ? const Color(0xFFEF4444) : kAc, fontWeight: FontWeight.w700))),
+        ]),
+        actions: [
+          TextButton(onPressed: () { Navigator.pop(d); _closePin(p); }, child: Text(task ? 'خلصت ✓' : 'شيل التثبيت')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('إغلاق')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _closePin(Map<String, dynamic> p) async {
+    try {
+      await Adm.patch('msg_pins?id=eq.${p['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
+      await _pull();
+    } catch (e) {
+      _toast('$e');
+    }
+  }
+
+  Widget _pinBar() {
+    if (_pins.isEmpty) return const SizedBox.shrink();
+    return Container(
+      color: const Color(0xEE17171A),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Row(children: [
+        for (final p in _pins.take(3))
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _pinOpen(p),
+              child: Builder(builder: (_) {
+                final task = p['kind'] == 'task';
+                final over = task && p['due_at'] != null && DateTime.parse('${p['due_at']}').isBefore(DateTime.now());
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: over ? const Color(0xFFEF4444) : (task ? kAc : kGbd)), color: const Color(0x14FFFFFF)),
+                  child: Row(children: [
+                    Icon(task ? Icons.task_alt : Icons.push_pin_outlined, size: 14, color: over ? const Color(0xFFEF4444) : (task ? kAc : kInk2)),
+                    const SizedBox(width: 5),
+                    Expanded(child: Text(ss(p['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.cream, fontSize: 11.5))),
+                  ]),
+                );
+              }),
+            ),
+          ),
+      ]),
+    );
+  }
+
   void _react(Map<String, dynamic> m) {
     if ('${m['id']}'.startsWith('t')) return;
     final cur = ss(_mk['${m['id']}']?['rr']);
@@ -524,6 +649,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.reply, color: Th.cream), title: const Text('رد', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); setState(() { _quote = prevOf(m); _editing = ''; }); }),
+          ListTile(leading: Icon(_pinOf(m) != null ? Icons.push_pin : Icons.push_pin_outlined, color: Th.cream), title: Text(_pinOf(m) != null ? 'إلغاء التثبيت' : 'تثبيت', style: const TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _togglePin(m); }),
           ListTile(leading: const Icon(Icons.copy, color: Th.cream), title: const Text('نسخ', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); Clipboard.setData(ClipboardData(text: prevOf(m))); }),
           if (mine && text) ListTile(leading: const Icon(Icons.edit_outlined, color: Th.cream), title: const Text('تعديل', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); setState(() { _editing = '${m['id']}'; final ed = ss(_mk['${m['id']}']?['ed']); _c.text = ed.isEmpty ? ss(m['body']) : ed; _quote = ''; }); }),
           ListTile(leading: const Icon(Icons.delete_outline, color: Color(0xFFF87171)), title: const Text('مسح عندي', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); _mark(m, 'del_me'); }),
@@ -646,6 +772,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         body: Stack(children: [
           const Positioned.fill(child: _Wallpaper()),
           Column(children: [
+            _pinBar(),
             Expanded(child: !_loaded ? _skeleton() : (kids.isEmpty ? const Center(child: Text('مفيش رسايل لسه', style: TextStyle(color: kInk2))) : ListView(reverse: true, padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), children: kids.reversed.toList()))),
             if (_quote.isNotEmpty || _editing.isNotEmpty)
               Container(
