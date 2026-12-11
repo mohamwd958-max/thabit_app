@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.5.13+30
+version: 0.5.15+32
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -15,7 +15,7 @@ dependencies:
   ota_update: ^7.1.0
   flutter_local_notifications: ^17.2.4
   flutter_secure_storage: ^9.2.2
-  audioplayers: ^6.1.0
+  just_audio: ^0.9.46
   record: ^6.0.0
   file_picker: ^10.3.3
   path_provider: ^2.1.4

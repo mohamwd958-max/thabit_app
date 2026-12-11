@@ -80,7 +80,7 @@ class _MessengerPageState extends State<MessengerPage> {
         for (final n in list)
           GestureDetector(
             onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n])));
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n], count: (by[n] ?? []).length)));
               _load();
             },
             child: Container(

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:audioplayers/audioplayers.dart';
+import 'package:just_audio/just_audio.dart' as ja;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -56,28 +56,32 @@ class Emo extends StatelessWidget {
 // ---------------------------------------------------------------- chat wallpaper (our own doodles)
 class _Wallpaper extends StatelessWidget {
   const _Wallpaper();
+  static const _words = ['Speaking', 'Listening', 'Fluency', 'Accent', 'Vocabulary', 'Grammar', 'Pronunciation', 'Confidence', 'Tone', 'Phrases', 'Practice', 'نطق', 'استماع', 'طلاقة', 'مخارج الحروف', 'مفردات', 'ثقة', 'تدريب', 'جُمل', 'ثابت', 'THABIT'];
+  static const _icons = [Icons.headset_mic_outlined, Icons.chat_bubble_outline, Icons.mic_none, Icons.record_voice_over_outlined, Icons.graphic_eq, Icons.forum_outlined, Icons.support_agent, Icons.hearing, Icons.volume_up_outlined, Icons.translate, Icons.menu_book_outlined, Icons.spellcheck, Icons.psychology_alt_outlined, Icons.school_outlined, Icons.call_outlined];
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (c, bx) {
-      const cell = 112.0;
+      const cell = 54.0;
       final cols = (bx.maxWidth / cell).ceil() + 1, rows = (bx.maxHeight / cell).ceil() + 1;
-      const icons = [Icons.headset_mic_outlined, Icons.chat_bubble_outline, Icons.mic_none, Icons.record_voice_over_outlined, Icons.graphic_eq, Icons.forum_outlined, Icons.support_agent, Icons.call_outlined];
+      final rnd = math.Random(7);
       final kids = <Widget>[];
       for (var r = 0; r < rows; r++) {
         for (var q = 0; q < cols; q++) {
-          final i = r * cols + q, dx = (r.isOdd ? cell / 2 : 0) + q * cell, dy = r * cell;
-          final k = (i * 7 + r * 3) % 9;
+          final dx = q * cell + (r.isOdd ? cell / 2 : 0) + rnd.nextDouble() * 12 - 6, dy = r * cell + rnd.nextDouble() * 12 - 6;
+          final k = rnd.nextInt(10);
+          const col = Color(0x2EFFFFFF);
           Widget w;
           if (k == 0) {
-            w = Image.asset('assets/logo_white.png', width: 34, color: const Color(0x17FFFFFF));
-          } else if (k == 4) {
-            w = Image.asset('assets/wordmark_ar.png', width: 54, color: const Color(0x17FFFFFF));
-          } else if (k == 7) {
-            w = const Text('THABIT', style: TextStyle(color: Color(0x17FFFFFF), fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12));
+            w = Image.asset('assets/logo_white.png', width: 17 + rnd.nextDouble() * 5, color: col);
+          } else if (k == 1) {
+            w = Image.asset('assets/wordmark_ar.png', width: 30 + rnd.nextDouble() * 8, color: col);
+          } else if (k <= 4) {
+            final t = _words[rnd.nextInt(_words.length)];
+            w = Text(t, style: TextStyle(color: col, fontWeight: FontWeight.w800, fontSize: 8.5 + rnd.nextDouble() * 2.5, letterSpacing: t == 'THABIT' ? 1.5 : 0));
           } else {
-            w = Icon(icons[(i + r) % icons.length], size: 28, color: const Color(0x14FFFFFF));
+            w = Icon(_icons[rnd.nextInt(_icons.length)], size: 15 + rnd.nextDouble() * 6, color: col);
           }
-          kids.add(Positioned(left: dx, top: dy, width: cell, height: cell, child: Center(child: Transform.rotate(angle: ((i % 5) - 2) * .12, child: w))));
+          kids.add(Positioned(left: dx, top: dy, width: cell, height: cell, child: Center(child: Transform.rotate(angle: (rnd.nextDouble() - .5) * .7, child: w))));
         }
       }
       return ClipRect(child: Stack(children: kids));
@@ -128,7 +132,7 @@ class _SwipeState extends State<_Swipe> {
 }
 
 // ---------------------------------------------------------------- voice note (play left, wave, speed right)
-AudioPlayer? _curPlayer;
+ja.AudioPlayer? _curPlayer;
 
 class _WavePainter extends CustomPainter {
   final List<double> bars;
@@ -161,18 +165,20 @@ class _WavePainter extends CustomPainter {
 class _Voice extends StatefulWidget {
   final String url;
   final int dur, seed;
-  const _Voice({required this.url, required this.dur, required this.seed});
+  final bool preload;
+  const _Voice({required this.url, required this.dur, required this.seed, this.preload = false});
   @override
   State<_Voice> createState() => _VoiceState();
 }
 
 class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
-  final _p = AudioPlayer();
+  final _p = ja.AudioPlayer();
   late final AnimationController _an = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
   bool _play = false, _ready = false, _busy = false;
   Duration _pos = Duration.zero, _len = Duration.zero;
   double _rate = 1;
   late final List<double> _bars;
+  final List<StreamSubscription> _subs = [];
 
   @override
   void initState() {
@@ -180,13 +186,26 @@ class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
     final r = math.Random(widget.seed);
     _bars = List.generate(34, (i) => .22 + .78 * (math.sin(i * .55 + r.nextDouble() * 2) * .5 + .5) * (.5 + r.nextDouble() * .5));
     _len = Duration(seconds: widget.dur);
-    _p.onPositionChanged.listen((d) => mounted ? setState(() => _pos = d) : null);
-    _p.onDurationChanged.listen((d) => mounted && d.inMilliseconds > 0 ? setState(() => _len = d) : null);
-    _p.onPlayerComplete.listen((_) => mounted ? setState(() { _play = false; _pos = Duration.zero; }) : null);
+    _subs.add(_p.positionStream.listen((d) => mounted ? setState(() => _pos = d) : null));
+    _subs.add(_p.durationStream.listen((d) => mounted && d != null && d.inMilliseconds > 0 ? setState(() => _len = d) : null));
+    _subs.add(_p.playerStateStream.listen((st) {
+      if (!mounted) return;
+      if (st.processingState == ja.ProcessingState.completed) {
+        _p.pause();
+        _p.seek(Duration.zero);
+        setState(() => _play = false);
+      } else {
+        setState(() => _play = st.playing);
+      }
+    }));
+    if (widget.preload) _prepare().catchError((_) {});
   }
 
   @override
   void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
     _an.dispose();
     _p.dispose();
     super.dispose();
@@ -195,15 +214,17 @@ class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
   String _f(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   Future<void> _prepare() async {
+    if (_ready) return;
     try {
-      await _p.setSourceUrl(widget.url);
+      await _p.setUrl(widget.url);
     } catch (_) {
+      // fall back to a local copy
       final r = await http.get(Uri.parse(widget.url));
       if (r.statusCode >= 300) throw Exception('الملف مش موجود (${r.statusCode})');
       final dir = await getTemporaryDirectory();
       final f = File('${dir.path}/play-${widget.url.hashCode}.m4a');
       await f.writeAsBytes(r.bodyBytes);
-      await _p.setSourceDeviceFile(f.path);
+      await _p.setFilePath(f.path);
     }
     _ready = true;
   }
@@ -212,17 +233,15 @@ class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
     if (widget.url.isEmpty || _busy) return;
     if (_play) {
       await _p.pause();
-      setState(() => _play = false);
       return;
     }
     setState(() => _busy = true);
     try {
       if (_curPlayer != null && _curPlayer != _p) await _curPlayer!.pause();
-      if (!_ready) await _prepare();
+      await _prepare();
       _curPlayer = _p;
-      await _p.setPlaybackRate(_rate);
-      await _p.resume();
-      if (mounted) setState(() => _play = true);
+      await _p.setSpeed(_rate);
+      _p.play();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('الصوت ما اشتغلش: $e')));
     }
@@ -235,30 +254,33 @@ class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
     return Directionality(
       textDirection: TextDirection.ltr,
       child: SizedBox(
-        width: 236,
-        child: Row(children: [
-          GestureDetector(onTap: _toggle, child: Container(width: 38, height: 38, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: _busy ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black)) : Icon(_play ? Icons.pause : Icons.play_arrow, color: Colors.black))),
+        width: 250,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GestureDetector(onTap: _toggle, child: Container(width: 40, height: 40, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: _busy ? const Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black)) : Icon(_play ? Icons.pause : Icons.play_arrow, color: Colors.black))),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              LayoutBuilder(builder: (c, bx) => GestureDetector(
-                    onTapDown: (d) async {
-                      if (!_ready) return;
-                      await _p.seek(Duration(milliseconds: (d.localPosition.dx / bx.maxWidth * tot).round()));
-                    },
-                    child: AnimatedBuilder(animation: _an, builder: (_, __) => CustomPaint(size: Size(bx.maxWidth, 28), painter: _WavePainter(_bars, prog, _an.value, _play))),
-                  )),
-              Align(alignment: Alignment.centerLeft, child: Text(_play || _pos > Duration.zero ? _f(_pos) : _f(_len), style: const TextStyle(color: kInk2, fontSize: 10.5))),
-            ]),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                LayoutBuilder(builder: (c, bx) => GestureDetector(
+                      onTapDown: (d) async {
+                        if (!_ready) return;
+                        await _p.seek(Duration(milliseconds: (d.localPosition.dx / bx.maxWidth * tot).round()));
+                      },
+                      child: AnimatedBuilder(animation: _an, builder: (_, __) => CustomPaint(size: Size(bx.maxWidth, 28), painter: _WavePainter(_bars, prog, _an.value, _play))),
+                    )),
+                Align(alignment: Alignment.centerLeft, child: Text(_play || _pos > Duration.zero ? _f(_pos) : _f(_len), style: const TextStyle(color: kInk2, fontSize: 10.5))),
+              ]),
+            ),
           ),
           const SizedBox(width: 8),
           GestureDetector(
             onTap: () {
               _rate = _rate == 1 ? 1.5 : (_rate == 1.5 ? 2 : 1);
-              _p.setPlaybackRate(_rate).catchError((_) {});
+              _p.setSpeed(_rate).catchError((_) {});
               setState(() {});
             },
-            child: Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: kGbd)), child: Text('${_rate == 1 ? '1' : _rate}x', style: const TextStyle(color: Th.cream, fontSize: 11, fontWeight: FontWeight.w800))),
+            child: Container(width: 34, height: 34, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x22FFFFFF), border: Border.all(color: kGbd)), child: Text('${_rate == 1 ? '1' : _rate}x', style: const TextStyle(color: Th.cream, fontSize: 11.5, fontWeight: FontWeight.w900))),
           ),
         ]),
       ),
@@ -270,7 +292,8 @@ class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
 class ChatPage extends StatefulWidget {
   final String name;
   final String? id;
-  const ChatPage({super.key, required this.name, this.id});
+  final int count;
+  const ChatPage({super.key, required this.name, this.id, this.count = 0});
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
@@ -284,11 +307,17 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   final _c = TextEditingController();
   Timer? _tm;
   final _rec = AudioRecorder();
-  bool _recording = false, _cancel = false;
+  bool _recording = false, _recPaused = false;
+  String? _reviewPath;
+  final ja.AudioPlayer _rv = ja.AudioPlayer();
+  bool _rvPlay = false;
   int _recS = 0;
   Timer? _recT;
   String? _folder;
   List<Map<String, dynamic>> _pins = [];
+  Set<String> _recentAudio = {};
+  final Map<String, GlobalKey> _keys = {};
+  String _hl = '';
   List<Map<String, dynamic>> _tasks = []; // tool_tasks (tool = messenger): same table the website uses
   int? _firstUnread;
   bool _firstLoad = true;
@@ -308,6 +337,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     _tm?.cancel();
     _recT?.cancel();
     _sk.dispose();
+    _rv.dispose();
     _rec.dispose();
     _c.dispose();
     super.dispose();
@@ -460,7 +490,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     );
   }
 
-  // ---- hold the mic to record, release to send, slide left to cancel
+  // ---- tap the mic to record: pause / resume, stop to listen, delete, or send
   Future<void> _recStart() async {
     try {
       if (!await _rec.hasPermission()) return _toast('اسمح للمايك عشان تسجّل');
@@ -469,31 +499,91 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       HapticFeedback.mediumImpact();
       setState(() {
         _recording = true;
-        _cancel = false;
+        _recPaused = false;
+        _reviewPath = null;
         _recS = 0;
       });
-      _recT = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _recS++));
+      _recT = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!_recPaused) setState(() => _recS++);
+      });
     } catch (e) {
       _toast('التسجيل ما بدأش: $e');
     }
   }
 
-  Future<void> _recStop() async {
-    if (!_recording) return;
+  Future<void> _recPause() async {
+    try {
+      if (_recPaused) {
+        await _rec.resume();
+      } else {
+        await _rec.pause();
+      }
+      setState(() => _recPaused = !_recPaused);
+    } catch (e) {
+      _toast('$e');
+    }
+  }
+
+  /// Stop and keep the file so it can be played back before sending.
+  Future<void> _recFinish() async {
     _recT?.cancel();
-    final dur = _recS, cancel = _cancel;
     String? p;
     try {
       p = await _rec.stop();
     } catch (_) {}
-    setState(() => _recording = false);
-    if (p == null) return;
-    final f = File(p);
-    if (cancel || dur < 1) {
-      f.delete().catchError((_) => f);
-      if (!cancel) _toast('اضغط وافضل ماسك عشان تسجّل');
+    if (p == null) {
+      setState(() => _recording = false);
       return;
     }
+    try {
+      await _rv.setFilePath(p);
+      _rv.playerStateStream.listen((st) {
+        if (!mounted) return;
+        if (st.processingState == ja.ProcessingState.completed) {
+          _rv.pause();
+          _rv.seek(Duration.zero);
+        }
+        setState(() => _rvPlay = st.playing && st.processingState != ja.ProcessingState.completed);
+      });
+    } catch (_) {}
+    setState(() {
+      _recording = false;
+      _reviewPath = p;
+    });
+  }
+
+  Future<void> _recDiscard() async {
+    _recT?.cancel();
+    String? p = _reviewPath;
+    if (_recording) {
+      try {
+        p = await _rec.stop();
+      } catch (_) {}
+    }
+    await _rv.stop();
+    setState(() {
+      _recording = false;
+      _reviewPath = null;
+      _rvPlay = false;
+    });
+    if (p != null) {
+      final f = File(p);
+      f.delete().catchError((_) => f);
+    }
+  }
+
+  Future<void> _recSend() async {
+    if (_recording) await _recFinish();
+    final p = _reviewPath;
+    if (p == null) return;
+    final dur = _recS;
+    await _rv.stop();
+    setState(() {
+      _reviewPath = null;
+      _rvPlay = false;
+    });
+    if (dur < 1) return _toast('التسجيل قصير أوي');
+    final f = File(p);
     await _sendMedia('audio', f, 'm4a', dur: dur);
     f.delete().catchError((_) => f);
   }
@@ -582,7 +672,19 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     }
   }
 
+  Future<void> _jumpTo(String id) async {
+    final ctx = _keys[id]?.currentContext;
+    if (ctx == null) return;
+    setState(() => _hl = id);
+    await Scrollable.ensureVisible(ctx, alignment: .35, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+    Future.delayed(const Duration(milliseconds: 1800), () => mounted ? setState(() => _hl = '') : null);
+  }
+
   void _pinOpen(Map<String, dynamic> p) {
+    if (p['kind'] == 'pin' && p['message_id'] != null && _keys['${p['message_id']}']?.currentContext != null) {
+      _jumpTo('${p['message_id']}');
+      return;
+    }
     final task = p['tool'] == 'messenger' && p.containsKey('task_no');
     String? left;
     var over = false;
@@ -703,7 +805,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     if (deleted) {
       body = const Text('الرسالة دي اتمسحت', style: TextStyle(color: kInk2, fontStyle: FontStyle.italic, fontSize: 13));
     } else if (k == 'audio') {
-      body = pend ? const SizedBox(width: 236, height: 38, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : _Voice(url: mediaUrl(m), dur: nn(m['duration_s']).toInt(), seed: id.hashCode);
+      body = pend ? const SizedBox(width: 236, height: 38, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : _Voice(url: mediaUrl(m), dur: nn(m['duration_s']).toInt(), seed: id.hashCode, preload: _recentAudio.contains(id));
     } else if (k == 'image') {
       final u = mediaUrl(m);
       body = u.isEmpty ? const SizedBox(width: 120, height: 60, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : GestureDetector(onTap: () => showDialog<void>(context: context, builder: (_) => Dialog(backgroundColor: Colors.black, insetPadding: EdgeInsets.zero, child: InteractiveViewer(maxScale: 6, child: Image.network(u)))), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(u, width: 220, fit: BoxFit.cover, loadingBuilder: (c, w, p) => p == null ? w : Container(width: 220, height: 140, color: const Color(0x14FFFFFF), child: const Center(child: CircularProgressIndicator(strokeWidth: 2))), errorBuilder: (_, __, ___) => const Text('الصورة ما اتحمّلتش', style: TextStyle(color: kInk2)))));
@@ -721,7 +823,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       body = SelectableText(txt, textDirection: null, style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.45));
     }
     final reacts = [ss(mk['rt']), ss(mk['rr'])].where((e) => e.isNotEmpty).toList();
-    return _Swipe(
+    return KeyedSubtree(key: _keys.putIfAbsent(id, () => GlobalKey()), child: _Swipe(
       onReply: () => deleted ? null : setState(() { _quote = prevOf(m); _editing = ''; }),
       onMenu: () => deleted ? null : _menu(m),
       child: GestureDetector(
@@ -735,7 +837,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
             child: Stack(clipBehavior: Clip.none, children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                decoration: BoxDecoration(color: mine ? const Color(0xE6174D3C) : const Color(0xE61F1F24), borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(mine ? 16 : 4), bottomRight: Radius.circular(mine ? 4 : 16)), border: Border.all(color: kGbd)),
+                decoration: BoxDecoration(color: mine ? const Color(0xE6174D3C) : const Color(0xE61F1F24), borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(mine ? 16 : 4), bottomRight: Radius.circular(mine ? 4 : 16)), border: Border.all(color: _hl == id ? kAc : kGbd, width: _hl == id ? 2 : 1)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   if (!deleted && ss(m['quote']).isNotEmpty) Container(margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(8), border: const Border(left: BorderSide(color: kAc, width: 3))), child: Text(ss(m['quote']), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12))),
                   body,
@@ -755,7 +857,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _skeleton() => AnimatedBuilder(
@@ -763,7 +865,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         builder: (_, __) => Opacity(
           opacity: .35 + .35 * _sk.value,
           child: ListView(physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.all(14), children: [
-            for (var i = 0; i < 9; i++) Align(alignment: i.isEven ? Alignment.centerLeft : Alignment.centerRight, child: Container(margin: const EdgeInsets.symmetric(vertical: 5), width: 90.0 + (i * 37) % 150, height: 38.0 + (i % 3) * 14, decoration: BoxDecoration(color: const Color(0x22FFFFFF), borderRadius: BorderRadius.circular(16)))),
+            for (var i = 0; i < math.min(widget.count, 10); i++) Align(alignment: i.isEven ? Alignment.centerLeft : Alignment.centerRight, child: Container(margin: const EdgeInsets.symmetric(vertical: 5), width: 90.0 + (i * 37) % 150, height: 38.0 + (i % 3) * 14, decoration: BoxDecoration(color: const Color(0x22FFFFFF), borderRadius: BorderRadius.circular(16)))),
           ]),
         ),
       );
@@ -771,13 +873,14 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     final all = [..._msgs, ..._pend].where((m) => _mk['${m['id']}']?['me'] != true).toList();
+    _recentAudio = all.where((m) => m['kind'] == 'audio' && m['_p'] != true).toList().reversed.take(4).map((m) => '${m['id']}').toSet();
     final kids = <Widget>[];
     String d0 = '';
     for (final m in all) {
       final d = dayOf(tOf(m['created_at']));
       if (d != d0) {
         d0 = d;
-        kids.add(Center(child: Container(margin: const EdgeInsets.symmetric(vertical: 8), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: const Color(0x33000000), borderRadius: BorderRadius.circular(99)), child: Text(_dayLabel(tOf(m['created_at'])), style: const TextStyle(color: kInk2, fontSize: 11)))));
+        kids.add(Center(child: Container(margin: const EdgeInsets.symmetric(vertical: 8), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: const Color(0xE617171A), borderRadius: BorderRadius.circular(99), border: Border.all(color: kGbd)), child: Text(_dayLabel(tOf(m['created_at'])), style: const TextStyle(color: Th.cream, fontSize: 11, fontWeight: FontWeight.w700)))));
       }
       if (_firstUnread != null && m['id'] == _firstUnread) {
         final n = _msgs.where((x) => x['sender'] == 'trainee' && (x['id'] as num) >= _firstUnread!).length;
@@ -785,21 +888,38 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       }
       kids.add(_bubble(m));
     }
-    Widget field = _recording
+    Widget field = _reviewPath != null
         ? Container(
             height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(22), border: Border.all(color: _cancel ? const Color(0xFFEF4444) : kGbd)),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(22), border: Border.all(color: kGbd)),
             child: Row(children: [
-              Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle)),
-              const SizedBox(width: 8),
+              GestureDetector(onTap: _recDiscard, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.delete_outline, color: Color(0xFFF87171), size: 22))),
+              GestureDetector(onTap: () => _rvPlay ? _rv.pause() : _rv.play(), child: Container(width: 30, height: 30, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: Icon(_rvPlay ? Icons.pause : Icons.play_arrow, color: Colors.black, size: 20))),
+              const SizedBox(width: 10),
               Text('${_recS ~/ 60}:${(_recS % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800)),
               const Spacer(),
-              Text(_cancel ? 'سيب عشان تلغي' : '‹ اسحب شمال للإلغاء', style: TextStyle(color: _cancel ? const Color(0xFFEF4444) : kInk2, fontSize: 12)),
+              const Text('سمّع قبل ما تبعت', style: TextStyle(color: kInk2, fontSize: 12)),
+              const SizedBox(width: 8),
             ]),
           )
-        : TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
-    final hasText = _c.text.trim().isNotEmpty;
+        : _recording
+            ? Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x55EF4444))),
+                child: Row(children: [
+                  GestureDetector(onTap: _recDiscard, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.delete_outline, color: Color(0xFFF87171), size: 22))),
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: _recPaused ? kInk2 : const Color(0xFFEF4444), shape: BoxShape.circle)),
+                  const SizedBox(width: 8),
+                  Text('${_recS ~/ 60}:${(_recS % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  GestureDetector(onTap: _recPause, child: Padding(padding: const EdgeInsets.all(8), child: Icon(_recPaused ? Icons.mic : Icons.pause, color: Th.cream, size: 22))),
+                  GestureDetector(onTap: _recFinish, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.stop_circle_outlined, color: Th.cream, size: 24))),
+                ]),
+              )
+            : TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
+    final hasText = _c.text.trim().isNotEmpty || _recording || _reviewPath != null;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Scaffold(
@@ -809,7 +929,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           const Positioned.fill(child: _Wallpaper()),
           Column(children: [
             _pinBar(),
-            Expanded(child: !_loaded ? _skeleton() : (kids.isEmpty ? const Center(child: Text('مفيش رسايل لسه', style: TextStyle(color: kInk2))) : ListView(reverse: true, padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), children: kids.reversed.toList()))),
+            Expanded(child: !_loaded ? (widget.count == 0 ? const SizedBox.shrink() : _skeleton()) : (kids.isEmpty ? const Center(child: Text('مفيش رسايل لسه', style: TextStyle(color: kInk2))) : ListView(reverse: true, padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), children: kids.reversed.toList()))),
             if (_quote.isNotEmpty || _editing.isNotEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -828,21 +948,14 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(8, 6, 10, 8),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    if (!_recording) ...[
+                    if (!_recording && _reviewPath == null) ...[
                       GestureDetector(onTap: _attach, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.attach_file, color: Th.cream, size: 22))),
                       GestureDetector(onTap: _camera, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.photo_camera_outlined, color: Th.cream, size: 22))),
+                      GestureDetector(onTap: _recStart, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.mic_none, color: Th.cream, size: 22))),
                     ],
-                    GestureDetector(
-                      onLongPressStart: (_) => _recStart(),
-                      onLongPressMoveUpdate: (d) { final c = d.localOffsetFromOrigin.dx < -90; if (c != _cancel) setState(() => _cancel = c); },
-                      onLongPressEnd: (_) => _recStop(),
-                      onLongPressCancel: () => _recStop(),
-                      onTap: () => _toast('اضغط واستمر ماسك عشان تسجّل'),
-                      child: Padding(padding: const EdgeInsets.all(8), child: Icon(Icons.mic_none, color: _recording ? const Color(0xFFEF4444) : Th.cream, size: _recording ? 30 : 22)),
-                    ),
                     Expanded(child: field),
                     const SizedBox(width: 8),
-                    GestureDetector(onTap: hasText ? _send : null, child: Container(width: 44, height: 44, decoration: BoxDecoration(color: hasText ? kAc : const Color(0x22FFFFFF), shape: BoxShape.circle), child: Icon(Icons.send_rounded, color: hasText ? Colors.black : kInk2, size: 20))),
+                    GestureDetector(onTap: (_recording || _reviewPath != null) ? _recSend : (hasText ? _send : null), child: Container(width: 44, height: 44, decoration: BoxDecoration(color: hasText ? kAc : const Color(0x22FFFFFF), shape: BoxShape.circle), child: Icon(Icons.send_rounded, color: hasText ? Colors.black : kInk2, size: 20))),
                   ]),
                 ),
               ),

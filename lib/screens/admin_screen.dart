@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../api.dart';
@@ -8,6 +9,9 @@ import '../widgets.dart';
 import '../admin/dashboard.dart';
 import '../admin/updates_page.dart';
 import '../admin/messenger.dart';
+import '../admin/chat.dart';
+import '../admin/island.dart';
+import '../admin/adm.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -26,6 +30,8 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   void initState() {
     super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) => _checkMsgs());
+    _checkMsgs();
     _load();
   }
 
@@ -71,6 +77,39 @@ class _AdminScreenState extends State<AdminScreen> {
     ('phr', 'Phrases bucket'),
   ];
   String _page = 'dash';
+  final ValueNotifier<IslandMsg?> _island = ValueNotifier(null);
+  Timer? _poll;
+  int _lastMsg = -1;
+
+  /// New student messages while the app is open: shown inside the app (no system notification).
+  Future<void> _checkMsgs() async {
+    try {
+      final d = await Adm.get('trainee_messages?select=id,trainee,kind,body&sender=eq.trainee&order=id.desc&limit=5') as List;
+      if (d.isEmpty) return;
+      final top = (d.first['id'] as num).toInt();
+      if (_lastMsg < 0) {
+        _lastMsg = top;
+        return;
+      }
+      final fresh = d.where((e) => (e['id'] as num) > _lastMsg).toList();
+      _lastMsg = top;
+      if (fresh.isEmpty || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final m = Map<String, dynamic>.from(fresh.first as Map);
+      final n = fresh.length;
+      _island.value = IslandMsg(ss(m['trainee']), n > 1 ? '$n رسايل جديدة' : prevOf(m), () => _openChat(ss(m['trainee'])));
+    } catch (_) {}
+  }
+
+  Future<void> _openChat(String name) async {
+    String? id;
+    try {
+      final r = await Adm.get('basic_info?select=id&trainee=eq.${Uri.encodeComponent(name)}&limit=1') as List;
+      if (r.isNotEmpty) id = '${r.first['id']}';
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _page = 'msg');
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: name, id: id, count: 8)));
+  }
   bool _isBucket(String id) => _bucketItems.any((e) => e.$1 == id);
   bool _sub = false;
 
@@ -202,6 +241,12 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final total = _rows?.length ?? 0, act = _rows?.where(_active).length ?? 0;
     return ValueListenableBuilder<String>(
@@ -268,6 +313,7 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
             _bottomBar(),
             ]),
+            InAppIsland(msg: _island),
           ]),
         ),
       ),
