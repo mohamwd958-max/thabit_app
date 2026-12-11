@@ -289,6 +289,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   Timer? _recT;
   String? _folder;
   List<Map<String, dynamic>> _pins = [];
+  List<Map<String, dynamic>> _tasks = []; // tool_tasks (tool = messenger): same table the website uses
   int? _firstUnread;
   bool _firstLoad = true;
   late final AnimationController _sk = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
@@ -338,10 +339,16 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           }
         } catch (_) {}
       }
-      List<Map<String, dynamic>> pins = _pins;
+      List<Map<String, dynamic>> pins = _pins, tasks = _tasks;
       try {
-        pins = await Adm.all('msg_pins?trainee=eq.${Uri.encodeComponent(widget.name)}&done_at=is.null&select=*&order=created_at.desc');
+        pins = await Adm.all('msg_pins?trainee=eq.${Uri.encodeComponent(widget.name)}&kind=eq.pin&done_at=is.null&select=*&order=created_at.desc');
       } catch (_) {}
+      if (widget.id != null) {
+        try {
+          final tt = await Adm.all('tool_tasks?trainee_id=eq.${widget.id}&tool=eq.messenger&select=*&order=task_no.asc');
+          tasks = tt.where(_taskActive).toList();
+        } catch (_) {}
+      }
       if (_firstLoad) {
         final u = m.where((e) => e['sender'] == 'trainee' && e['read_at'] == null).toList();
         _firstUnread = u.isEmpty ? null : (u.first['id'] as num).toInt();
@@ -355,6 +362,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         _msgs = m;
         _mk = mk;
         _pins = pins;
+        _tasks = tasks;
         _loaded = true;
       });
     } catch (_) {
@@ -501,6 +509,14 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     }
   }
 
+  // same rule as the website (tkActive): shown until the student says "فهمت" AND the range days are over
+  bool _taskActive(Map t) {
+    if (t['seen_at'] == null || nn(t['range_days']) == 0) return true;
+    return DateTime.now().isBefore(DateTime.parse('${t['created_at']}').add(Duration(days: nn(t['range_days']).toInt())));
+  }
+
+  int get _pinCount => _pins.length + _tasks.length;
+
   Map<String, dynamic>? _pinOf(Map m) {
     for (final p in _pins) {
       if (p['kind'] == 'pin' && '${p['message_id']}' == '${m['id']}') return p;
@@ -514,7 +530,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       if (ex != null) {
         await Adm.patch('msg_pins?id=eq.${ex['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
       } else {
-        if (_pins.length >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
+        if (_pinCount >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
         final t = ss(mk0(m)).isEmpty ? prevOf(m) : mk0(m);
         await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'pin', 'message_id': m['id'], 'title': t.length > 140 ? t.substring(0, 140) : t});
       }
@@ -527,8 +543,9 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   String mk0(Map m) => ss(_mk['${m['id']}']?['ed']).isNotEmpty ? ss(_mk['${m['id']}']!['ed']) : prevOf(m);
 
   Future<void> _newTask() async {
-    if (_pins.length >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
-    final c = TextEditingController();
+    if (widget.id == null) return _toast('الطالب ده ملوش ملف.');
+    if (_pinCount >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
+    final sub = TextEditingController(), body = TextEditingController();
     var days = 3;
     final ok = await showDialog<bool>(
       context: context,
@@ -536,53 +553,70 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         builder: (d, setS) => AlertDialog(
           backgroundColor: const Color(0xFF17171A),
           title: const Text('Task جديدة', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(controller: c, autofocus: true, maxLength: 140, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'المطلوب إيه؟')),
-            const SizedBox(height: 8),
-            const Text('المدة (بالأيام)', style: TextStyle(color: kInk2, fontSize: 12)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, children: [for (final n in [1, 2, 3, 5, 7, 10]) ChoiceChip(label: Text('$n'), selected: days == n, onSelected: (_) => setS(() => days = n))]),
-          ]),
-          actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('ابعت'))],
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: sub, autofocus: true, maxLength: 200, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'Subject · الموضوع')),
+              TextField(controller: body, maxLength: 1000, minLines: 2, maxLines: 5, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'Content · المحتوى')),
+              const SizedBox(height: 8),
+              const Text('المدة (Range) بالأيام', style: TextStyle(color: kInk2, fontSize: 12)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, children: [for (final n in [1, 2, 3, 5, 7, 10, 14]) ChoiceChip(label: Text('$n'), selected: days == n, onSelected: (_) => setS(() => days = n))]),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('ضيف المهمة'))],
         ),
       ),
     );
-    if (ok != true || c.text.trim().isEmpty) return;
-    final title = c.text.trim();
+    if (ok != true) return;
+    final st = sub.text.trim(), bt = body.text.trim();
+    if (st.isEmpty && bt.isEmpty) return _toast('اكتب الموضوع أو المحتوى الأول.');
     try {
-      await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'task', 'title': title, 'days': days, 'due_at': DateTime.now().add(Duration(days: days)).toUtc().toIso8601String(), 'created_by': 'trainer'});
-      final t = _temp('text', body: '📌 Task: $title\n⏳ المدة: $days ${days == 1 ? 'يوم' : 'أيام'}');
+      await Adm.post('tool_tasks', {'trainee_id': widget.id, 'tool': 'messenger', 'subject': st, 'body': bt, 'range_days': days, 'remind_count': null, 'remind_days': null});
+      final t = _temp('text', body: '📌 Task: ${st.isEmpty ? bt : st}${st.isNotEmpty && bt.isNotEmpty ? '\n$bt' : ''}\n⏳ المدة: $days ${days == 1 ? 'يوم' : 'أيام'}');
       await Adm.post('trainee_messages', {'trainee': widget.name, 'sender': 'trainer', 'kind': 'text', 'body': t['body']});
       await _pull();
       setState(() => _pend.remove(t));
+      _toast('اتضافت المهمة ✓');
     } catch (e) {
-      _toast('$e');
+      _toast('❌ $e');
     }
   }
 
   void _pinOpen(Map<String, dynamic> p) {
-    final task = p['kind'] == 'task';
-    final left = task && p['due_at'] != null ? DateTime.parse('${p['due_at']}').toLocal().difference(DateTime.now()) : null;
+    final task = p['tool'] == 'messenger' && p.containsKey('task_no');
+    String? left;
+    var over = false;
+    if (task && nn(p['range_days']) > 0) {
+      final d = DateTime.parse('${p['created_at']}').add(Duration(days: nn(p['range_days']).toInt())).difference(DateTime.now());
+      over = d.isNegative;
+      left = over ? 'عدّى ميعادها' : 'فاضل ${d.inDays > 0 ? '${d.inDays} يوم' : '${d.inHours} ساعة'}';
+    }
+    final title = task ? [ss(p['subject']), ss(p['body'])].where((e) => e.isNotEmpty).join('\n') : ss(p['title']);
     showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: const Color(0xFF17171A),
-        title: Text(task ? 'Task' : 'رسالة مثبّتة', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+        title: Text(task ? 'Task #${p['task_no']}' : 'رسالة مثبّتة', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SelectableText(ss(p['title']), style: const TextStyle(color: Th.cream, height: 1.5)),
-          if (left != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(left.isNegative ? 'عدّى ميعادها' : 'فاضل ${left.inDays > 0 ? '${left.inDays} يوم' : '${left.inHours} ساعة'}', style: TextStyle(color: left.isNegative ? const Color(0xFFEF4444) : kAc, fontWeight: FontWeight.w700))),
+          SelectableText(title, style: const TextStyle(color: Th.cream, height: 1.5)),
+          if (task) Padding(padding: const EdgeInsets.only(top: 10), child: Text(p['seen_at'] != null ? 'قال فهمت ✓' : 'لسه ما قالش فهمت', style: const TextStyle(color: kInk2, fontSize: 12.5))),
+          if (left != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('المدة: ${p['range_days']} يوم · $left', style: TextStyle(color: over ? const Color(0xFFEF4444) : kAc, fontWeight: FontWeight.w700))),
         ]),
         actions: [
-          TextButton(onPressed: () { Navigator.pop(d); _closePin(p); }, child: Text(task ? 'خلصت ✓' : 'شيل التثبيت')),
+          TextButton(onPressed: () { Navigator.pop(d); _closePin(p, task); }, child: Text(task ? 'احذف المهمة' : 'شيل التثبيت', style: const TextStyle(color: Color(0xFFF87171)))),
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('إغلاق')),
         ],
       ),
     );
   }
 
-  Future<void> _closePin(Map<String, dynamic> p) async {
+  Future<void> _closePin(Map<String, dynamic> p, bool task) async {
     try {
-      await Adm.patch('msg_pins?id=eq.${p['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
+      if (task) {
+        await Adm.delete('tool_tasks?id=eq.${p['id']}');
+      } else {
+        await Adm.patch('msg_pins?id=eq.${p['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
+      }
       await _pull();
     } catch (e) {
       _toast('$e');
@@ -590,18 +624,20 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   }
 
   Widget _pinBar() {
-    if (_pins.isEmpty) return const SizedBox.shrink();
+    final all = [..._tasks, ..._pins].take(3).toList();
+    if (all.isEmpty) return const SizedBox.shrink();
     return Container(
       color: const Color(0xEE17171A),
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       child: Row(children: [
-        for (final p in _pins.take(3))
+        for (final p in all)
           Expanded(
             child: GestureDetector(
               onTap: () => _pinOpen(p),
               child: Builder(builder: (_) {
-                final task = p['kind'] == 'task';
-                final over = task && p['due_at'] != null && DateTime.parse('${p['due_at']}').isBefore(DateTime.now());
+                final task = p.containsKey('task_no');
+                final over = task && nn(p['range_days']) > 0 && DateTime.parse('${p['created_at']}').add(Duration(days: nn(p['range_days']).toInt())).isBefore(DateTime.now());
+                final label = task ? (ss(p['subject']).isNotEmpty ? ss(p['subject']) : ss(p['body'])) : ss(p['title']);
                 return Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -609,7 +645,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
                   child: Row(children: [
                     Icon(task ? Icons.task_alt : Icons.push_pin_outlined, size: 14, color: over ? const Color(0xFFEF4444) : (task ? kAc : kInk2)),
                     const SizedBox(width: 5),
-                    Expanded(child: Text(ss(p['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.cream, fontSize: 11.5))),
+                    Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Th.cream, fontSize: 11.5))),
                   ]),
                 );
               }),
