@@ -104,19 +104,21 @@ class _UpdateHostState extends State<UpdateHost> with WidgetsBindingObserver {
         builder: (_, u, __) {
           if (u == null || _hidden) return const SizedBox.shrink();
           return Positioned(
-            top: 3,
+            top: MediaQuery.of(context).padding.top + 6,
             left: 0,
             right: 0,
             child: Center(
               child: GestureDetector(
                 onTap: showUpdatePrompt,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  decoration: BoxDecoration(color: const Color(0xCC17171A), borderRadius: BorderRadius.circular(99), border: Border.all(color: const Color(0x5534D399))),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  height: 36,
+                  constraints: BoxConstraints(minWidth: MediaQuery.of(context).size.width * .32),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(color: const Color(0xFF17171A), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x24FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 6))]),
+                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                     Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF34D399), shape: BoxShape.circle)),
                     const SizedBox(width: 6),
-                    Text(t('upd_badge'), style: const TextStyle(color: Th.cream, fontSize: 10.5, fontWeight: FontWeight.w700, decoration: TextDecoration.none)),
+                    Text(t('upd_badge'), style: const TextStyle(color: Th.cream, fontSize: 12, fontWeight: FontWeight.w700, decoration: TextDecoration.none)),
                   ]),
                 ),
               ),
