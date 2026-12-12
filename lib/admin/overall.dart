@@ -45,6 +45,7 @@ class _OverallTabState extends State<OverallTab> {
   Map<String, String> _names = {};
   Map<String, num> _sub = {};
   Map<String, String> _stt = {};
+  List<Map<String, dynamic>> _exp = [];
   Set<String> _act = {};
   Timer? _tm;
   String _sel = '', _err = '';
@@ -89,6 +90,7 @@ class _OverallTabState extends State<OverallTab> {
         Adm.get('daily_supply?select=trainee_id,supply_date,start_time,end_time,total_minutes&order=supply_date.asc&limit=20000'),
         Adm.get('bills?select=trainee_id,period,amount,status,paid_amount&limit=20000'),
         Adm.get('basic_info?select=id,trainee,subscription,status_as_of_today&limit=2000'),
+        Adm.get('expenses?select=name,amount,month&limit=5000').catchError((_) => []),
       ]);
       final s = <_S>[];
       for (final x in (r[0] as List)) {
@@ -104,6 +106,7 @@ class _OverallTabState extends State<OverallTab> {
         _b = b;
         _names = nm;
         _sub = {for (final x in (r[2] as List)) '${x['id']}': nn(x['subscription'])};
+        _exp = [for (final x in (r[3] as List)) Map<String, dynamic>.from(x as Map)];
         _stt = {for (final x in (r[2] as List)) '${x['id']}': ss(x['status_as_of_today']).toLowerCase().trim()};
         _act = {for (final x in (r[2] as List)) if (RegExp(r'^active', caseSensitive: false).hasMatch(ss(x['status_as_of_today']).trim()) && ss(x['trainee']).toLowerCase().trim() != 'thabit mock') '${x['id']}'};
         if (_sel.isEmpty) {
@@ -263,6 +266,10 @@ class _OverallTabState extends State<OverallTab> {
       ACard(title: title, children: [
         Row(children: [
           _stat('اللي اتقبض', egp(money), sub: 'لحظي · بيتحدّث لوحده'),
+          _stat('المصاريف', egp(_exp.where((x) => P.contains(ss(x['month']))).fold<num>(0, (a, x) => a + nn(x['amount']))), sub: 'من المساعد ▾', onTap: () {
+            final it = _exp.where((x) => P.contains(ss(x['month']))).toList();
+            _how('المصاريف · $title', it.isEmpty ? 'مفيش مصاريف متسجّلة للفترة دي.' : it.map((x) => '• ${ss(x['name'])} (${ss(x['month'])}): ${egp(nn(x['amount']))}').join('\n'));
+          }),
           _stat('المفروض أقبض', egp(expTotal), sub: '${exp.where((x) => x.status != 'waived').length} طالب ▾', onTap: () => _expectedSheet(title, P)),
         ]),
         Row(children: [
