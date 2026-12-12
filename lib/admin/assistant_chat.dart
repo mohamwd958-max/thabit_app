@@ -151,7 +151,10 @@ class _AsstPageState extends State<AsstPage> {
     final all = (await Adm.get('basic_info?select=id,trainee&limit=1000') as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final q = t.toLowerCase();
     final m = all.where((s) => ss(s['trainee']).toLowerCase().contains(q)).take(6).toList();
-    if (m.isEmpty) return void await Asst.say('ملقيتش طالب بالاسم ده. جرّب جزء تاني من الاسم.', options: [_o('القايمة', 'menu')]);
+    if (m.isEmpty) {
+      await Asst.say('ملقيتش طالب بالاسم ده. جرّب جزء تاني من الاسم.', options: [_o('القايمة', 'menu')]);
+      return;
+    }
     if (m.length == 1) return _act('stu', {'sid': ss(m.first['id'])});
     await Asst.say('تقصد مين؟', options: [for (final s in m) _o(ss(s['trainee']), 'stu', {'sid': ss(s['id'])})]);
   }
@@ -199,13 +202,15 @@ class _AsstPageState extends State<AsstPage> {
     final q = (d['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
     switch (a) {
       case 'menu':
-        return void await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details')]);
+        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details')]);
+        return;
       case 'pay_now':
         return Asst.payOpening(_perNow(), kind: 'pay_manual');
       case 'none':
         final s = await Asst.snap(p);
         final un = s['unpaid'] as List;
-        return void await Asst.say('هعفي ${un.length} طالب (${Asst._names(un)}) من ${_perName(p)} ومش هيتحسب عليهم. أأكّد؟', options: [_o('أكّد', 'none_ok', {'p': p}), _o('لا، راجعهم واحد واحد', 'review', {'p': p})]);
+        await Asst.say('هعفي ${un.length} طالب (${Asst._names(un)}) من ${_perName(p)} ومش هيتحسب عليهم. أأكّد؟', options: [_o('أكّد', 'none_ok', {'p': p}), _o('لا، راجعهم واحد واحد', 'review', {'p': p})]);
+        return;
       case 'none_ok':
         final s = await Asst.snap(p);
         var c = 0;
@@ -214,7 +219,8 @@ class _AsstPageState extends State<AsstPage> {
           await Adm.rpc('admin_bill_waive', {'p_bill': b == null ? null : b['id'], 'p_trainee': b == null ? x['id'] : null});
           c++;
         }
-        return void await Asst.say('تمام، اتعفى $c طالب ✓', options: [_o('تفاصيل طالب', 'details'), _o('خلاص', 'menu')]);
+        await Asst.say('تمام، اتعفى $c طالب ✓', options: [_o('تفاصيل طالب', 'details'), _o('خلاص', 'menu')]);
+        return;
       case 'review':
         final ids = q.isNotEmpty ? q : [for (final x in (await Asst.snap(p))['unpaid'] as List) ss(x['id'])];
         return _next(p, ids);
@@ -249,11 +255,13 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اتأجّل ✓');
         return _next(p, q);
       case 'note':
-        return void await Asst.say('اكتب حالته وهحفظها في ملاحظة الفواتير بتاعته.', ctx: {'await': 'note', 'sid': sid, 'p': p, 'q': q}, options: [_o('رجوع', 'ask', d)]);
+        await Asst.say('اكتب حالته وهحفظها في ملاحظة الفواتير بتاعته.', ctx: {'await': 'note', 'sid': sid, 'p': p, 'q': q}, options: [_o('رجوع', 'ask', d)]);
+        return;
       case 'ask':
         return _ask(sid, p, q);
       case 'st':
-        return void await Asst.say('الستاتس الجديد؟', options: [for (final v in ['Active', 'Paused', 'Past', 'Pending']) _o(v, 'setst', {...d, 'v': v})]);
+        await Asst.say('الستاتس الجديد؟', options: [for (final v in ['Active', 'Paused', 'Past', 'Pending']) _o(v, 'setst', {...d, 'v': v})]);
+        return;
       case 'setst':
         await Adm.patch('basic_info?id=eq.$sid', {'status_as_of_today': ss(d['v'])});
         await Asst.say('الستاتس بقى ${ss(d['v'])} ✓');
@@ -261,10 +269,12 @@ class _AsstPageState extends State<AsstPage> {
       case 'details':
         final all = ((await Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=1000')) as List).where((s) => Asst._isActive(s as Map)).map((e) => Map<String, dynamic>.from(e as Map)).take(12).toList()
           ..sort((x, y) => ss(x['trainee']).toLowerCase().compareTo(ss(y['trainee']).toLowerCase()));
-        return void await Asst.say('مين الطالب؟ اختار أو اكتب الاسم تحت.', options: [for (final s in all) _o(ss(s['trainee']), 'stu', {'sid': ss(s['id'])})]);
+        await Asst.say('مين الطالب؟ اختار أو اكتب الاسم تحت.', options: [for (final s in all) _o(ss(s['trainee']), 'stu', {'sid': ss(s['id'])})]);
+        return;
       case 'stu':
         final s = await _student(sid);
-        return void await Asst.say('${ss(s?['trainee'])} — أنهي تفاصيل؟', options: [_o('الماليات', 'd_fin', d), _o('الحضور والساعات', 'd_att', d), _o('الحالة والبيانات', 'd_info', d), _o('كله', 'd_all', d)]);
+        await Asst.say('${ss(s?['trainee'])} — أنهي تفاصيل؟', options: [_o('الماليات', 'd_fin', d), _o('الحضور والساعات', 'd_att', d), _o('الحالة والبيانات', 'd_info', d), _o('كله', 'd_all', d)]);
+        return;
       case 'd_fin':
       case 'd_att':
       case 'd_info':
@@ -275,7 +285,8 @@ class _AsstPageState extends State<AsstPage> {
         if (a == 'd_fin' || a == 'd_all') parts.add(await _fin(s));
         if (a == 'd_att' || a == 'd_all') parts.add(await _att(sid));
         if (a == 'd_info' || a == 'd_all') parts.add(_info(s));
-        return void await Asst.say('${ss(s['trainee'])}\n\n${parts.join('\n\n')}', options: [_o('تفاصيل تانية للطالب ده', 'stu', d), _o('غيّر الستاتس', 'st', d), _o('طالب تاني', 'details'), _o('القايمة', 'menu')]);
+        await Asst.say('${ss(s['trainee'])}\n\n${parts.join('\n\n')}', options: [_o('تفاصيل تانية للطالب ده', 'stu', d), _o('غيّر الستاتس', 'st', d), _o('طالب تاني', 'details'), _o('القايمة', 'menu')]);
+        return;
     }
   }
 
