@@ -5,6 +5,7 @@ import 'adm.dart';
 import 'ui.dart';
 import 'waves.dart';
 import 'profile.dart';
+import 'device_page.dart';
 
 String _norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9؀-ۿ]'), '');
 
@@ -275,7 +276,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
   Widget _row(Map<String, dynamic> r) {
     final id = '${r['id']}', open = _open == id, nm = _name(r), t = _type(r['attendance_type']);
     final dot = t == 'full' ? const Color(0xFF22C55E) : (t == 'part' ? const Color(0xFFF97316) : kGbd);
-    Widget act(String l) => GestureDetector(onTap: l == 'Profile' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(row: r))) : _soon, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(l, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))));
+    Widget act(String l) => GestureDetector(onTap: l == 'Profile' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(row: r))) : (l == 'الجهاز' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => DevicePage(row: r))) : _soon), child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(l, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))));
     return Column(children: [
       GestureDetector(
         onTap: () => setState(() {
@@ -302,7 +303,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
           _loginBox(r),
           if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_msg, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))),
           const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [act('Profile'), act('Timeline'), act('المنهج'), act('الوسائط'), act('View page')]),
+          Wrap(spacing: 8, runSpacing: 8, children: [act('Profile'), act('الجهاز'), act('Timeline'), act('المنهج'), act('الوسائط'), act('View page')]),
         ]),
     ]);
   }
