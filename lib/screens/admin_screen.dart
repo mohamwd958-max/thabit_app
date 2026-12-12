@@ -12,6 +12,8 @@ import '../admin/messenger.dart';
 import '../admin/chat.dart';
 import '../admin/island.dart';
 import '../admin/adm.dart';
+import '../admin/schedule.dart';
+import '../admin/session_review.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -32,6 +34,8 @@ class _AdminScreenState extends State<AdminScreen> {
     super.initState();
     _poll = Timer.periodic(const Duration(seconds: 8), (_) => _checkMsgs());
     _checkMsgs();
+    _sessPoll = Timer.periodic(const Duration(seconds: 60), (_) => _checkSessions());
+    Future.delayed(const Duration(seconds: 6), _checkSessions);
     _load();
   }
 
@@ -78,7 +82,8 @@ class _AdminScreenState extends State<AdminScreen> {
   ];
   String _page = 'dash';
   final ValueNotifier<IslandMsg?> _island = ValueNotifier(null);
-  Timer? _poll;
+  Timer? _poll, _sessPoll;
+  final Set<String> _asked = {};
   int _lastMsg = -1;
 
   /// New student messages while the app is open: shown inside the app (no system notification).
@@ -97,6 +102,38 @@ class _AdminScreenState extends State<AdminScreen> {
       final m = Map<String, dynamic>.from(fresh.first as Map);
       final n = fresh.length;
       _island.value = IslandMsg(ss(m['trainee']), n > 1 ? '$n رسايل جديدة' : prevOf(m), () => _openChat(ss(m['trainee'])));
+    } catch (_) {}
+  }
+
+  /// Session time arrived and nothing is running: ask (never punch in by itself).
+  Future<void> _checkSessions() async {
+    try {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final now = DateTime.now(), today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}', nowMin = now.hour * 60 + now.minute;
+      final st = (await Adm.get('basic_info?select=id,trainee,status_as_of_today,days_a_week,session_time,session_tz&limit=1000') as List).where((x) => RegExp(r'^active', caseSensitive: false).hasMatch(ss((x as Map)['status_as_of_today']).trim()) && ss(x['trainee']).toLowerCase().trim() != 'thabit mock');
+      final live = {for (final x in await Adm.get('session_live?day=eq.$today&status=in.(running,pending,done)&select=trainee_id') as List) ss((x as Map)['trainee_id'])};
+      final sup = {for (final x in await Adm.get('daily_supply?supply_date=eq.$today&select=trainee_id') as List) ss((x as Map)['trainee_id'])};
+      final skip = {for (final x in await Adm.get('asst_skips?to_day=gte.$today&from_day=lte.$today&select=trainee_id') as List) ss((x as Map)['trainee_id'])};
+      for (final s in st) {
+        final id = ss(s['id']), t = Sched.minutes(s['session_time'], s['session_tz']);
+        if (t == null || !Sched.isToday(s) || nowMin < t || nowMin > t + 45 || live.contains(id) || sup.contains(id) || skip.contains(id) || _asked.contains('$today|$id')) continue;
+        _asked.add('$today|$id');
+        _island.value = IslandMsg('وقت جلسة ${ss(s['trainee'])}', 'اضغط عشان Punch in', () async {
+          if (!mounted) return;
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (d) => AlertDialog(
+              backgroundColor: const Color(0xFF17171A),
+              title: Text('Punch in لـ ${ss(s['trainee'])}؟', style: const TextStyle(color: Th.cream, fontSize: 16)),
+              actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('مش دلوقتي')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('يالّا بينا'))],
+            ),
+          );
+          if (ok == true) {
+            try { await SessionOps.punchIn(id); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
+          }
+        });
+        break;
+      }
     } catch (_) {}
   }
 
@@ -243,6 +280,7 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _sessPoll?.cancel();
     super.dispose();
   }
 

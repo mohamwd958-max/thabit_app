@@ -18,9 +18,35 @@ int minsBetween(String a, String b) {
 
 class SessionOps {
   /// Punch out: closes the running session as "pending review" and banks the minutes right away.
+  /// Seconds the session was paused (including a pause that is still on).
+  static int pausedSecs(Map r) {
+    var p = nn(r['paused_s']).toInt();
+    final a = DateTime.tryParse(ss(r['paused_at']));
+    if (a != null) p += DateTime.now().difference(a.toLocal()).inSeconds.clamp(0, 99999999);
+    return p;
+  }
+
+  /// Starts a running session (only ever after you said yes).
+  static Future<void> punchIn(String sid) async {
+    final now = DateTime.now();
+    final day = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final a = await Adm.get('daily_supply?select=session_number&trainee_id=eq.$sid&order=session_number.desc.nullslast&limit=1') as List;
+    final b = await Adm.get('session_live?select=session_number&trainee_id=eq.$sid&order=session_number.desc.nullslast&limit=1') as List;
+    final n = [if (a.isNotEmpty) nn(a.first['session_number']), if (b.isNotEmpty) nn(b.first['session_number'])].fold<num>(0, (x, y) => x > y ? x : y).toInt() + 1;
+    await Adm.post('session_live', {'trainee_id': sid, 'day': day, 'session_number': n, 'start_time': hms(now), 'status': 'running'});
+  }
+
+  static Future<void> pause(Map<String, dynamic> r) async {
+    await Adm.patch('session_live?id=eq.${r['id']}', {'paused_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  static Future<void> resume(Map<String, dynamic> r) async {
+    await Adm.patch('session_live?id=eq.${r['id']}', {'paused_s': pausedSecs(r), 'paused_at': null});
+  }
+
   static Future<void> punchOut(Map<String, dynamic> r) async {
-    final en = hms(DateTime.now());
-    await Adm.patch('session_live?id=eq.${r['id']}', {'end_time': en, 'status': 'pending', 'ask_at': null, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+    final en = hms(DateTime.now().subtract(Duration(seconds: pausedSecs(r)))); // paused minutes are not counted
+    await Adm.patch('session_live?id=eq.${r['id']}', {'end_time': en, 'status': 'pending', 'ask_at': null, 'paused_at': null, 'updated_at': DateTime.now().toUtc().toIso8601String()});
     try {
       final mn = minsBetween(t5(r['start_time']), t5(en));
       if (mn > 0) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'pay.dart';
+import 'schedule.dart';
 import 'ui.dart';
 
 const _months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -81,8 +82,63 @@ class Asst {
     await say('آخر الأسبوع 🗓 — نراجع الخطط.\nأولًا: هل كل طالب وصل للي كنتوا عايزينه الأسبوع ده؟ وبعدها نحط خطة الأسبوع الجاي.', kind: 'week_check', ctx: {'week': w}, options: [_o('نراجع الأسبوع ده', 'wk_out_list'), _o('خطط الأسبوع الجاي', 'wk_plan_list')]);
   }
 
+  /// Active students who had a session scheduled today, whose time passed over an hour ago, with less than 15 minutes recorded.
+  static Future<List<Map<String, dynamic>>> dayMissing() async {
+    final now = DateTime.now(), today = ymd(now), nowMin = now.hour * 60 + now.minute;
+    final st = (await Adm.get('basic_info?select=id,trainee,status_as_of_today,days_a_week,session_time,session_tz&limit=1000') as List).where((x) => _isActive(x as Map)).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final r = await Future.wait([
+      Adm.get('asst_skips?to_day=gte.$today&from_day=lte.$today&select=trainee_id'),
+      Adm.get('daily_supply?supply_date=eq.$today&select=trainee_id,total_minutes,start_time,end_time'),
+      Adm.get('session_live?day=eq.$today&status=in.(running,pending,done)&select=trainee_id,status'),
+    ]);
+    final skip = {for (final x in r[0] as List) ss((x as Map)['trainee_id'])};
+    final running = {for (final x in r[2] as List) if (ss((x as Map)['status']) == 'running') ss(x['trainee_id'])};
+    final done = <String, num>{};
+    for (final x in r[1] as List) {
+      var m = nn((x as Map)['total_minutes']);
+      if (m == 0) {
+        int? p(dynamic t) { final a = ss(t).split(':'); return a.length < 2 ? null : (int.tryParse(a[0]) ?? 0) * 60 + (int.tryParse(a[1]) ?? 0); }
+        final a = p(x['start_time']), b = p(x['end_time']);
+        if (a != null && b != null && b > a) m = b - a;
+      }
+      done[ss(x['trainee_id'])] = (done[ss(x['trainee_id'])] ?? 0) + m;
+    }
+    final out = <Map<String, dynamic>>[];
+    for (final s in st) {
+      final id = ss(s['id']), t = Sched.minutes(s['session_time'], s['session_tz']);
+      if (!Sched.isToday(s) || t == null || nowMin < t + 60 || skip.contains(id) || running.contains(id) || (done[id] ?? 0) >= 15) continue;
+      out.add(s);
+    }
+    out.sort((a, b) => ss(a['trainee']).toLowerCase().compareTo(ss(b['trainee']).toLowerCase()));
+    return out;
+  }
+
+  static Future<void> postDayList({bool force = false}) async {
+    final m = await dayMissing();
+    if (m.isEmpty) {
+      if (force) await say('كل جلسات النهارده متسجّلة (15 دقيقة أو أكتر) ✓', options: [_o('القايمة', 'menu')]);
+      return;
+    }
+    final key = '${ymd(DateTime.now())}:${(m.map((e) => ss(e['id'])).toList()..sort()).join(',')}';
+    if (!force) {
+      final ex = await Adm.get('asst_msgs?kind=eq.day_check&ctx->>key=eq.${Uri.encodeComponent(key)}&select=id&limit=1') as List;
+      if (ex.isNotEmpty) return;
+    }
+    await say('جلسات النهارده اللي ما اتسجّلتش (أقل من 15 دقيقة أو ما اتعملش Punch in) — مين نسجّله؟', kind: 'day_check', ctx: {'key': key}, options: [for (final s in m) _o(ss(s['trainee']), 'dc', {'sid': ss(s['id'])}), _o('كفاية كده', 'menu')]);
+  }
+
+  static Future<void> ensureSched() async {
+    final p = '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}';
+    final ex = await Adm.get('asst_msgs?kind=eq.sched_check&ctx->>period=eq.$p&select=id&limit=1') as List;
+    if (ex.isEmpty) {
+      await say('بداية شهر جديد 🗓 — في حد من الطلبة مواعيده هتتغيّر الشهر ده؟', kind: 'sched_check', ctx: {'period': p}, options: [_o('لا، زي ما هي', 'sch_no'), _o('أيوة، فيه ناس', 'sch_list'), _o('مش عارف لسه', 'sch_no')]);
+    }
+  }
+
   static Future<void> ensureMonthly() async {
     try { await ensureWeekly(); } catch (_) {}
+    try { await ensureSched(); } catch (_) {}
+    try { await postDayList(); } catch (_) {}
     final n = DateTime.now();
     if (n.day < 7) return;
     final p = _perNow();
@@ -167,6 +223,20 @@ class _AsstPageState extends State<AsstPage> {
         await Adm.patch('weekly_plans?id=eq.${ctx['pid']}', {'outcome_note': t});
         await Asst.say('اتحفظت الملاحظة ✓');
         return _act('wk_out_list', {});
+      }
+      if (ctx['await'] == 'dmin') {
+        final v = int.tryParse(t.replaceAll(RegExp(r'[^0-9]'), ''));
+        if (v == null || v < 1 || v > 600) {
+          await Asst.say('اكتب عدد الدقايق (1 لـ 600).', ctx: ctx, options: [_o('رجوع', 'dc_list')]);
+          return;
+        }
+        return _dcSet(ss(ctx['sid']), v);
+      }
+      if (ctx['await'] == 'sdays' || ctx['await'] == 'stime') {
+        final f = ctx['await'] == 'sdays' ? 'days_a_week' : 'session_time';
+        await Adm.patch('basic_info?id=eq.${ctx['sid']}', {f: t});
+        await Asst.say('اتحدّث ✓');
+        return _act('sch_edit', {'sid': ss(ctx['sid'])});
       }
       if (ctx['await'] == 'amt') {
         final v = num.tryParse(t.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''));
@@ -286,8 +356,48 @@ class _AsstPageState extends State<AsstPage> {
         await Adm.postRet('weekly_plans', {'trainee_id': sid, 'week_start': Asst.ymd(Asst.reviewWeek().add(const Duration(days: 7))), 'items': []});
         await Asst.say('اتسجّل إن مفيش خطة الأسبوع ده ✓');
         return _act('wk_plan_list', {});
+      case 'dc_list':
+        return Asst.postDayList(force: true);
+      case 'dc':
+        final st = await _student(sid);
+        final last = await Adm.get('daily_supply?trainee_id=eq.$sid&order=supply_date.desc&limit=1&select=supply_date,start_time,end_time,total_minutes') as List;
+        final l = last.isEmpty ? 'مفيش جلسات قبل كده.' : 'آخر جلسة: ${ss(last.first['supply_date'])}${ss(last.first['start_time']).isEmpty ? '' : ' الساعة ${ss(last.first['start_time']).substring(0, 5)}'} — ${_n(last.first['total_minutes'])} دقيقة.';
+        await Asst.say('${ss(st?['trainee'])} — ما اتسجلتلوش جلسة النهارده.\n$l\nاقعدتوا قد إيه؟ (أو سجّله غايب)', options: [for (final m in [60, 45, 30, 15]) _o('$m دقيقة', 'dc_set', {'sid': sid, 'v': m}), _o('وقت تاني', 'dc_other', d), _o('غايب النهارده', 'dc_abs', {'sid': sid, 'days': 1}), _o('غايب أسبوع', 'dc_abs', {'sid': sid, 'days': 7}), _o('رجوع', 'dc_list')]);
+        return;
+      case 'dc_set':
+        return _dcSet(sid, (num.tryParse(ss(d['v'])) ?? 0).toInt());
+      case 'dc_other':
+        await Asst.say('اكتب عدد الدقايق اللي قعدتوها.', ctx: {'await': 'dmin', 'sid': sid}, options: [_o('رجوع', 'dc_list')]);
+        return;
+      case 'dc_abs':
+        final n = (num.tryParse(ss(d['days'])) ?? 1).toInt(), to = DateTime.now().add(Duration(days: n - 1));
+        await Adm.post('asst_skips', {'trainee_id': sid, 'from_day': Asst.ymd(DateTime.now()), 'to_day': Asst.ymd(to), 'reason': 'absent'});
+        await Asst.say(n == 1 ? 'تمام، غايب النهارده — مش هسألك عنه.' : 'تمام، غايب أسبوع — مش هسألك عنه في الجلسات.');
+        return Asst.postDayList(force: true);
+      case 'sch_no':
+        await Asst.say('تمام، المواعيد زي ما هي ✓', options: [_o('تعديل المواعيد', 'sch_list'), _o('القايمة', 'menu')]);
+        return;
+      case 'sch_list':
+        final all = ((await Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=1000')) as List).where((x) => Asst._isActive(x as Map)).map((e) => Map<String, dynamic>.from(e as Map)).toList()
+          ..sort((x, y) => ss(x['trainee']).toLowerCase().compareTo(ss(y['trainee']).toLowerCase()));
+        await Asst.say('مين اللي ميعاده هيتغيّر؟', options: [for (final x in all) _o(ss(x['trainee']), 'sch_edit', {'sid': ss(x['id'])}), _o('خلاص', 'menu')]);
+        return;
+      case 'sch_edit':
+        final st = await _student(sid);
+        await Asst.say('${ss(st?['trainee'])}\nالأيام: ${ss(st?['days_a_week']).isEmpty ? '—' : ss(st?['days_a_week'])}\nالميعاد: ${ss(st?['session_time']).isEmpty ? '—' : ss(st?['session_time'])}', options: [_o('غيّر الأيام', 'sch_days', d), _o('غيّر الميعاد', 'sch_time', d), _o('رجوع', 'sch_list')]);
+        return;
+      case 'sch_days':
+        await Asst.say('اختار أو اكتب الأيام (مثلًا sat-mon-wed).', ctx: {'await': 'sdays', 'sid': sid}, options: [for (final v in ['sat-mon-wed', 'sat-sun-tue', 'sat-sun-mon-tue-wed']) _o(v, 'sch_setd', {'sid': sid, 'v': v}), _o('رجوع', 'sch_edit', d)]);
+        return;
+      case 'sch_setd':
+        await Adm.patch('basic_info?id=eq.$sid', {'days_a_week': ss(d['v'])});
+        await Asst.say('اتحدّثت الأيام ✓');
+        return _act('sch_edit', {'sid': sid});
+      case 'sch_time':
+        await Asst.say('اكتب الميعاد (مثلًا 7:00 PM) بتوقيت القاهرة.', ctx: {'await': 'stime', 'sid': sid}, options: [_o('رجوع', 'sch_edit', d)]);
+        return;
       case 'menu':
-        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details')]);
+        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list')]);
         return;
       case 'pay_now':
         return Asst.payOpening(_perNow(), kind: 'pay_manual');
@@ -365,6 +475,19 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('${ss(s['trainee'])}\n\n${parts.join('\n\n')}', options: [_o('تفاصيل تانية للطالب ده', 'stu', d), _o('غيّر الستاتس', 'st', d), _o('طالب تاني', 'details'), _o('القايمة', 'menu')]);
         return;
     }
+  }
+
+  /// Time-only record for a session nobody punched: the fast path when we are in a hurry.
+  Future<void> _dcSet(String sid, int mins) async {
+    final today = Asst.ymd(DateTime.now());
+    final ex = await Adm.get('daily_supply?trainee_id=eq.$sid&supply_date=eq.$today&select=id&limit=1') as List;
+    if (ex.isNotEmpty) {
+      await Adm.patch('daily_supply?id=eq.${ex.first['id']}', {'total_minutes': mins});
+    } else {
+      await Adm.post('daily_supply', {'trainee_id': sid, 'supply_date': today, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono'});
+    }
+    await Asst.say('اتسجّلت الجلسة: $mins دقيقة ✓');
+    return Asst.postDayList(force: true);
   }
 
   Future<void> _askAmount(String sid, String p, List<String> q) async {
@@ -520,16 +643,16 @@ class _Dots5 extends StatelessWidget {
   const _Dots5();
   @override
   Widget build(BuildContext context) {
-    Widget d() => Container(width: 5.5, height: 5.5, decoration: const BoxDecoration(color: Th.cream, shape: BoxShape.circle));
+    Widget d() => Container(width: 4.2, height: 4.2, decoration: const BoxDecoration(color: Th.cream, shape: BoxShape.circle));
     return SizedBox(
-      width: 24,
-      height: 24,
+      width: 18,
+      height: 18,
       child: Stack(children: [
-        Positioned(left: 1, top: 1, child: d()),
-        Positioned(right: 1, top: 1, child: d()),
-        Positioned(left: 9.25, top: 9.25, child: d()),
-        Positioned(left: 1, bottom: 1, child: d()),
-        Positioned(right: 1, bottom: 1, child: d()),
+        Positioned(left: 0, top: 0, child: d()),
+        Positioned(right: 0, top: 0, child: d()),
+        Positioned(left: 6.9, top: 6.9, child: d()),
+        Positioned(left: 0, bottom: 0, child: d()),
+        Positioned(right: 0, bottom: 0, child: d()),
       ]),
     );
   }

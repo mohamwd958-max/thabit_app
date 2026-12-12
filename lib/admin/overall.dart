@@ -6,9 +6,9 @@ import 'pay.dart';
 import 'ui.dart';
 
 class _S {
-  final String sid, month;
+  final String sid, month, day;
   final num mins;
-  _S(this.sid, this.month, this.mins);
+  _S(this.sid, this.month, this.mins, this.day);
 }
 
 class _B {
@@ -44,6 +44,7 @@ class _OverallTabState extends State<OverallTab> {
   List<_B> _b = [];
   Map<String, String> _names = {};
   Map<String, num> _sub = {};
+  Map<String, String> _stt = {};
   Set<String> _act = {};
   Timer? _tm;
   String _sel = '', _err = '';
@@ -93,7 +94,7 @@ class _OverallTabState extends State<OverallTab> {
       for (final x in (r[0] as List)) {
         final m = _m(x['start_time'], x['end_time'], x['total_minutes']);
         if (m == null || m < 5 || m > 600) continue;
-        s.add(_S('${x['trainee_id']}', '${x['supply_date']}'.substring(0, 7), m));
+        s.add(_S('${x['trainee_id']}', '${x['supply_date']}'.substring(0, 7), m, '${x['supply_date']}'.substring(0, 10)));
       }
       final b = [for (final x in (r[1] as List)) _B('${x['trainee_id']}', ss(x['period']), ss(x['status']), nn(x['paid_amount']) > 0 ? nn(x['paid_amount']) : nn(x['amount']), nn(x['amount']))];
       final nm = {for (final x in (r[2] as List)) '${x['id']}': ss(x['trainee']).isEmpty ? '?' : ss(x['trainee'])};
@@ -103,6 +104,7 @@ class _OverallTabState extends State<OverallTab> {
         _b = b;
         _names = nm;
         _sub = {for (final x in (r[2] as List)) '${x['id']}': nn(x['subscription'])};
+        _stt = {for (final x in (r[2] as List)) '${x['id']}': ss(x['status_as_of_today']).toLowerCase().trim()};
         _act = {for (final x in (r[2] as List)) if (RegExp(r'^active', caseSensitive: false).hasMatch(ss(x['status_as_of_today']).trim()) && ss(x['trainee']).toLowerCase().trim() != 'thabit mock') '${x['id']}'};
         if (_sel.isEmpty) {
           final ms = _months();
@@ -227,11 +229,11 @@ class _OverallTabState extends State<OverallTab> {
         get(inc, x.sid).money += x.amount;
       } else {
         final o = get(out, x.sid);
-        o.why = x.status == 'open' ? 'لسه ما دفعش' : (x.status == 'waived' ? 'معفي' : x.status);
+        o.why = _why(x.sid, x.status);
       }
     }
     for (final e in out.entries) {
-      if (e.value.why.isEmpty) e.value.why = 'من غير فاتورة';
+      if (e.value.why.isEmpty) e.value.why = _why(e.key, 'nobill');
     }
     // students that had a paid bill but also unpaid ones in other months stay in "out" only for those months
     inc.removeWhere((k, v) => v.mins == 0 && v.money == 0);
@@ -252,6 +254,8 @@ class _OverallTabState extends State<OverallTab> {
     final rateH = totalMins > 0 && money > 0 ? money / (totalMins / 60) : 0;
     final single = P.length == 1 && P.first == _cur;
     final projected = single ? totalMins / _now.day * _daysIn(_cur) : null;
+    final todayKey = '${_now.year}-${_now.month.toString().padLeft(2, '0')}-${_now.day.toString().padLeft(2, '0')}';
+    final todayMins = _s!.where((x) => x.day == todayKey).fold<num>(0, (a, x) => a + x.mins);
     final exp = _expected(P);
     final expTotal = exp.where((x) => x.status != 'waived').fold<num>(0, (a, x) => a + x.amount);
 
@@ -263,7 +267,7 @@ class _OverallTabState extends State<OverallTab> {
         ]),
         Row(children: [
           _stat('إجمالي الساعات', _h(totalMins), sub: 'من ${I.length} طالب ▾', onTap: () => _list('ساعات كل طالب · $title', I, money: hasBills)),
-          _stat('ساعات اليوم', _h(daily), sub: 'متوسط $days يوم'),
+          _stat('ساعات النهارده', _h(todayMins), sub: 'عدّل كل طالب ▾ · متوسط اليوم ${_h(daily)}', onTap: _todaySheet),
         ]),
         Row(children: [
           _stat('ساعات الأسبوع', _h(weekly), sub: 'متوسط ${f1(weeks)} أسبوع'),
@@ -271,9 +275,9 @@ class _OverallTabState extends State<OverallTab> {
         ]),
         if (hasBills)
           Row(children: [
-            _stat('سعر الساعة', rateH > 0 ? egp(rateH) : '—'),
-            _stat('سعر الدقيقة', rateH > 0 ? egp(rateH / 60) : '—'),
-            _stat('الشهر', egp(money / nMonths), sub: 'متوسط'),
+            _stat('سعر الساعة', rateH > 0 ? egp(rateH) : '—', sub: 'إزاي اتحسب ▾', onTap: () => _how('سعر الساعة', '${egp(money)} (اللي اتقبض)\n÷ ${_h(totalMins)} (ساعات الطلبة اللي دفعوا)\n= ${rateH > 0 ? egp(rateH) : '—'} للساعة')),
+            _stat('سعر الدقيقة', rateH > 0 ? egp(rateH / 60) : '—', sub: 'إزاي اتحسب ▾', onTap: () => _how('سعر الدقيقة', 'سعر الساعة ${rateH > 0 ? egp(rateH) : '—'} ÷ 60\n= ${rateH > 0 ? egp(rateH / 60) : '—'} للدقيقة')),
+            _stat('الشهر', egp(money / nMonths), sub: 'متوسط ▾', onTap: () => _how('متوسط الشهر', '${egp(money)} (اللي اتقبض)\n÷ $nMonths شهر\n= ${egp(money / nMonths)}')),
           ])
         else
           const Hint('مفيش مدفوعات متسجلة للفترة دي، فالفلوس وسعر الساعة والدقيقة مش معروضين.'),
@@ -307,7 +311,14 @@ class _OverallTabState extends State<OverallTab> {
     return out;
   }
 
-  String _stLabel(String s) => const {'paid': 'دفع ✓', 'open': 'لسه', 'receipt_sent': 'بعت إيصال', 'deferred': 'مؤجل', 'waived': 'مش بيدفع', 'nobill': 'من غير فاتورة'}[s] ?? s;
+  /// Account status wins over the bill status: paused / terminated accounts are never "waived".
+  String _why(String sid, String bill) {
+    final a = _stt[sid] ?? '';
+    if (a.startsWith('pause')) return 'موقوف مؤقتًا';
+    if (a.contains('terminat') || a.startsWith('past') || a.startsWith('ended')) return 'موقوف نهائيًا';
+    return const {'paid': 'دفع ✓', 'open': 'لسه ما دفعش', 'receipt_sent': 'بعت إيصال', 'deferred': 'مؤجل', 'waived': 'معفي (مش بيدفع)', 'nobill': 'من غير فاتورة'}[bill] ?? bill;
+  }
+
 
   void _expectedSheet(String title, List<String> P) {
     final L = _expected(P);
@@ -331,7 +342,7 @@ class _OverallTabState extends State<OverallTab> {
                     Expanded(child: Text('${x.name}${P.length > 1 ? ' · ${x.period}' : ''}', style: TextStyle(color: x.status == 'waived' ? kInk2 : Th.cream, fontWeight: FontWeight.w700, decoration: x.status == 'waived' ? TextDecoration.lineThrough : null))),
                     Text(x.status == 'waived' ? '' : egp(x.amount), style: const TextStyle(color: Th.cream)),
                     const SizedBox(width: 10),
-                    Text(_stLabel(x.status), style: TextStyle(color: x.status == 'paid' ? kAc : kInk2, fontSize: 12)),
+                    Text(_why(x.sid, x.status), style: TextStyle(color: x.status == 'paid' ? kAc : kInk2, fontSize: 12)),
                   ]),
                 ),
               ),
@@ -374,6 +385,71 @@ class _OverallTabState extends State<OverallTab> {
       _toast('$e');
     }
     if (mounted) _expectedSheet(title, P);
+  }
+
+  void _how(String t, String body) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)), const SizedBox(height: 10), Text(body, style: const TextStyle(color: Th.cream, height: 1.8, fontSize: 14.5))]))),
+    );
+  }
+
+  /// Today's sessions per student: nudge the minutes by hand (the same daily_supply row everything else reads).
+  Future<void> _todaySheet() async {
+    final today = '${_now.year}-${_now.month.toString().padLeft(2, '0')}-${_now.day.toString().padLeft(2, '0')}';
+    List<Map<String, dynamic>> rows = [];
+    Future<void> load() async => rows = (await Adm.get('daily_supply?supply_date=eq.$today&select=id,trainee_id,start_time,end_time,total_minutes') as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    await load();
+    if (!mounted) return;
+    int mins(Map x) {
+      int? p(dynamic t) { final a = ss(t).split(':'); return a.length < 2 ? null : (int.tryParse(a[0]) ?? 0) * 60 + (int.tryParse(a[1]) ?? 0); }
+      final a = p(x['start_time']), b = p(x['end_time']);
+      final t = nn(x['total_minutes']).toInt();
+      return t > 0 ? t : (a != null && b != null && b > a ? b - a : 0);
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (c) => StatefulBuilder(
+        builder: (c, setS) {
+          Future<void> bump(Map x, int d) async {
+            final v = (mins(x) + d).clamp(0, 600);
+            try {
+              await Adm.patch('daily_supply?id=eq.${x['id']}', {'total_minutes': v});
+              x['total_minutes'] = v;
+              x['start_time'] = null;
+              x['end_time'] = null;
+              await _load(silent: true);
+              setS(() {});
+            } catch (e) {
+              _toast('$e');
+            }
+          }
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .75),
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(18), children: [
+                const Text('جلسات النهارده', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+                const Hint('الأرقام بالدقايق. زوّد أو قلّل 5 دقايق، والتعديل بيتحسب في كل حتة فورًا.'),
+                if (rows.isEmpty) const Hint('مفيش جلسات متسجّلة النهارده.'),
+                for (final x in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Expanded(child: Text(_names['${x['trainee_id']}'] ?? '?', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))),
+                      IconButton(onPressed: () => bump(x, -5), icon: const Icon(Icons.remove_circle_outline, color: kInk2)),
+                      SizedBox(width: 54, child: Text('${mins(x)} د', textAlign: TextAlign.center, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: () => bump(x, 5), icon: const Icon(Icons.add_circle_outline, color: kAc)),
+                    ]),
+                  ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _toast(String m) {
