@@ -40,6 +40,14 @@ class Adm {
     return jsonDecode(r.body);
   }
 
+  /// Short-lived link for a private storage object (admin only).
+  static Future<String?> signedUrl(String bucket, String path) async {
+    final r = await http.post(Uri.parse('$sbUrl/storage/v1/object/sign/$bucket/$path'), headers: await _h(), body: jsonEncode({'expiresIn': 600}));
+    if (r.statusCode >= 300) return null;
+    final u = ss((jsonDecode(r.body) as Map)['signedURL']);
+    return u.isEmpty ? null : '$sbUrl/storage/v1$u';
+  }
+
   static Future<dynamic> rpc(String name, [Map<String, dynamic>? body]) async {
     final r = await http.post(Uri.parse('$sbUrl/rest/v1/rpc/$name'), headers: await _h(), body: jsonEncode(body ?? {}));
     if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);

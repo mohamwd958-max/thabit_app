@@ -135,8 +135,61 @@ class Asst {
     }
   }
 
+  static String _weekKey() {
+    final n = DateTime.now();
+    return ymd(n.subtract(Duration(days: (n.weekday + 1) % 7)));
+  }
+
+  /// Weekly: pending "حجز جدية" requests from the placement page (with receipt photo if any).
+  static Future<void> ensureDeposit({bool force = false}) async {
+    final k = _weekKey();
+    if (!force) {
+      final ex = await Adm.get('asst_msgs?kind=eq.dep_check&ctx->>week=eq.$k&select=id&limit=1') as List;
+      if (ex.isNotEmpty) return;
+    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    final r = (await Adm.get('placement_requests?status=eq.pending&select=id,name,method,created_at,proof_path,snooze_until&order=created_at.desc') as List).map((e) => Map<String, dynamic>.from(e as Map)).where((x) => ss(x['snooze_until']).isEmpty || ss(x['snooze_until']).compareTo(now) < 0).toList();
+    if (r.isEmpty) {
+      if (force) await say('مفيش طلبات حجز جدية معلّقة ✓', options: [_o('القايمة', 'menu')]);
+      return;
+    }
+    await say('💳 حجز الجدية (500 ج) — فيه ${r.length} طلب مستني قرارك. اختار واحد:', kind: 'dep_check', ctx: {'week': k}, options: [for (final x in r) _o('${ss(x['name'])}${ss(x['proof_path']).isNotEmpty ? ' 🧾' : ''}', 'dep', {'id': ss(x['id'])}), _o('بعدين', 'menu')]);
+  }
+
+  /// Near month end: ask about recurring monthly expenses (copied from last month, editable).
+  static Future<void> ensureExpenses({bool force = false}) async {
+    final n = DateTime.now();
+    if (!force && n.day < 27) return;
+    final p = _perNow();
+    if (!force) {
+      final ex = await Adm.get('asst_msgs?kind=eq.exp_check&ctx->>period=eq.$p&select=id&limit=1') as List;
+      if (ex.isNotEmpty) return;
+    }
+    final cur = await Adm.get('expenses?month=eq.$p&select=id') as List;
+    final prevD = DateTime(n.year, n.month - 1, 1);
+    final prev = '${prevD.year}-${prevD.month.toString().padLeft(2, '0')}';
+    final rec = (await Adm.get('expenses?recurring=eq.true&month=lt.$p&select=name,amount,month&order=month.desc') as List);
+    final seen = <String>{};
+    final list = <Map>[];
+    for (final x in rec) {
+      if (seen.add(ss((x as Map)['name']))) list.add(x);
+    }
+    if (cur.isNotEmpty && !force) return;
+    if (list.isEmpty) {
+      await say('قرّب آخر الشهر 🧾 — فيه مصاريف شهرية ثابتة (اشتراكات، سيرفر…) نسجّلها؟', kind: 'exp_check', ctx: {'period': p}, options: [_o('أضيف مصروف', 'exp_add'), _o('مفيش', 'menu')]);
+      return;
+    }
+    await say('قرّب آخر الشهر 🧾 — المصاريف الثابتة اللي اتسجّلت قبل كده:
+${list.map((x) => '• ${ss(x['name'])}: ${_n(x['amount'])} ج').join('
+')}
+
+نكرّرها على ${_perName(p)}؟', kind: 'exp_check', ctx: {'period': p, 'prev': prev}, options: [_o('كرّرها زي ما هي', 'exp_copy'), _o('عدّل مبلغ', 'exp_edit'), _o('أضيف مصروف', 'exp_add'), _o('مش دلوقتي', 'menu')]);
+  }
+
   static Future<void> ensureMonthly() async {
     try { await ensureWeekly(); } catch (_) {}
+    try { await ensureDeposit(); } catch (_) {}
+    try { await ensureExpenses(); } catch (_) {}
     try { await ensureSched(); } catch (_) {}
     try { await postDayList(); } catch (_) {}
     final n = DateTime.now();
@@ -238,6 +291,34 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اتحدّث ✓');
         return _act('sch_edit', {'sid': ss(ctx['sid'])});
       }
+      if (ctx['await'] == 'depamt') {
+        final v = num.tryParse(t.replaceAll(RegExp(r'[^0-9.]'), ''));
+        if (v == null || v <= 0) {
+          await Asst.say('اكتب المبلغ أرقام بس.', ctx: ctx, options: [_o('رجوع', 'dep', {'id': ctx['id']})]);
+          return;
+        }
+        return _depDecide(ss(ctx['id']), v);
+      }
+      if (ctx['await'] == 'expnew') {
+        final m = RegExp(r'^(.*?)[\s:،-]+([0-9][0-9.,]*)\s*$').firstMatch(t);
+        if (m == null) {
+          await Asst.say('اكتب الاسم وبعده المبلغ، مثلًا: سيرفر 400', ctx: ctx, options: [_o('رجوع', 'menu')]);
+          return;
+        }
+        await Adm.post('expenses', {'name': m.group(1)!.trim(), 'amount': num.parse(m.group(2)!.replaceAll(',', '')), 'month': _perNow(), 'recurring': true});
+        await Asst.say('اتسجّل ✓ (${m.group(1)!.trim()} — ${m.group(2)} ج)', options: [_o('أضيف كمان', 'exp_add'), _o('خلاص', 'menu')]);
+        return;
+      }
+      if (ctx['await'] == 'expamt') {
+        final v = num.tryParse(t.replaceAll(RegExp(r'[^0-9.]'), ''));
+        if (v == null) {
+          await Asst.say('اكتب المبلغ أرقام بس.', ctx: ctx);
+          return;
+        }
+        await Adm.patch('expenses?id=eq.${ctx['eid']}', {'amount': v});
+        await Asst.say('اتعدّل ✓', options: [_o('عدّل تاني', 'exp_edit'), _o('خلاص', 'menu')]);
+        return;
+      }
       if (ctx['await'] == 'amt') {
         final v = num.tryParse(t.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''));
         final qq = (ctx['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
@@ -271,6 +352,16 @@ class _AsstPageState extends State<AsstPage> {
   Future<Map<String, dynamic>?> _bill(String sid, String p) async {
     final r = await Adm.get('bills?trainee_id=eq.$sid&period=eq.$p&select=*&limit=1') as List;
     return r.isEmpty ? null : Map<String, dynamic>.from(r.first as Map);
+  }
+
+  Future<void> _depDecide(String id, num amt) async {
+    final full = amt >= 500;
+    final reply = full
+        ? 'استلمنا حجز الجدية (${_n(amt)} جنيه) كاملًا ✅ شكرًا لثقتك فينا، وهنتواصل معاك قريبًا.'
+        : 'استلمنا ${_n(amt)} جنيه من حجز الجدية (500 جنيه) ✅ شكرًا لك. المتبقي ${_n(500 - amt)} جنيه، تقدر تبعته لما تحب وهنأكد لك الحجز بعدها.';
+    await Adm.rpc('admin_placement_decide', {'p_id': int.parse(id), 'p_accept': true, 'p_reply': reply});
+    await Adm.patch('placement_requests?id=eq.$id', {'paid_amount': amt});
+    await Asst.say(full ? 'اتقبل ✓ دفع كامل ${_n(amt)} ج واتبعت له الشكر.' : 'اتقبل ✓ دفع جزئي ${_n(amt)} ج (باقي ${_n(500 - amt)}) واتبعت له الرد.', options: [_o('طلب تاني', 'dep_list'), _o('خلاص', 'menu')]);
   }
 
   Future<void> _ask(String sid, String p, List<String> q) async {
@@ -396,8 +487,69 @@ class _AsstPageState extends State<AsstPage> {
       case 'sch_time':
         await Asst.say('اكتب الميعاد (مثلًا 7:00 PM) بتوقيت القاهرة.', ctx: {'await': 'stime', 'sid': sid}, options: [_o('رجوع', 'sch_edit', d)]);
         return;
+      case 'dep_list':
+        return Asst.ensureDeposit(force: true);
+      case 'dep':
+        final id = ss(d['id']);
+        final r = await Adm.get('placement_requests?id=eq.$id&select=*&limit=1') as List;
+        if (r.isEmpty) return;
+        final x = Map<String, dynamic>.from(r.first as Map);
+        final dd = {'id': id};
+        await Asst.say('${ss(x['name'])}\nالدفع: ${ss(x['method'])}${ss(x['confirmation_no']).isNotEmpty ? '\nرقم التأكيد: ${ss(x['confirmation_no'])}' : ''}\nالتليفون: ${ss(x['phone'])}\nالتاريخ: ${ss(x['created_at']).split('T').first.split(' ').first}${ss(x['expectations']).isNotEmpty ? '\nتوقّعاته: ${ss(x['expectations'])}' : ''}', options: [
+          if (ss(x['proof_path']).isNotEmpty) _o('اعرض الإيصال 🧾', 'dep_img', dd),
+          _o('دفع كامل (500)', 'dep_full', dd),
+          _o('دفع جزء', 'dep_part', dd),
+          _o('رفض', 'dep_no', dd),
+          _o('فكّرني بعد أسبوع', 'dep_snz', dd),
+          _o('طلب تاني', 'dep_list'),
+        ]);
+        return;
+      case 'dep_img':
+        final r = await Adm.get('placement_requests?id=eq.${d['id']}&select=proof_path&limit=1') as List;
+        await Asst.say('الإيصال:', ctx: {'img': ss((r.first as Map)['proof_path']), 'bucket': 'placement-proofs'}, options: [_o('دفع كامل (500)', 'dep_full', d), _o('دفع جزء', 'dep_part', d), _o('رفض', 'dep_no', d), _o('رجوع', 'dep', d)]);
+        return;
+      case 'dep_full':
+        return _depDecide(ss(d['id']), 500);
+      case 'dep_part':
+        await Asst.say('استلمت كام جنيه من الـ500؟ اكتب المبلغ.', ctx: {'await': 'depamt', 'id': ss(d['id'])}, options: [_o('رجوع', 'dep', d)]);
+        return;
+      case 'dep_no':
+        await Adm.rpc('admin_placement_decide', {'p_id': int.parse(ss(d['id'])), 'p_accept': false, 'p_reply': 'لم نستلم الدفع أو لم نتمكن من التحقق منه. تقدر تتواصل معانا وتبعت إيصال واضح.'});
+        await Asst.say('اترفض ✓', options: [_o('طلب تاني', 'dep_list'), _o('خلاص', 'menu')]);
+        return;
+      case 'dep_snz':
+        await Adm.patch('placement_requests?id=eq.${d['id']}', {'snooze_until': DateTime.now().add(const Duration(days: 7)).toUtc().toIso8601String()});
+        await Asst.say('تمام، هفكّرك بيه بعد أسبوع.', options: [_o('طلب تاني', 'dep_list'), _o('خلاص', 'menu')]);
+        return;
+      case 'exp_copy':
+        final p0 = _perNow();
+        final rec = await Adm.get('expenses?recurring=eq.true&month=lt.$p0&select=name,amount,month&order=month.desc') as List;
+        final seen = <String>{};
+        var c = 0;
+        for (final x in rec) {
+          if (seen.add(ss((x as Map)['name']))) {
+            await Adm.post('expenses', {'name': x['name'], 'amount': x['amount'], 'month': p0, 'recurring': true});
+            c++;
+          }
+        }
+        await Asst.say('اتسجّل $c مصروف على ${_perName(p0)} ✓', options: [_o('عدّل مبلغ', 'exp_edit'), _o('أضيف مصروف', 'exp_add'), _o('خلاص', 'menu')]);
+        return;
+      case 'exp_add':
+        await Asst.say('اكتب اسم المصروف وبعده المبلغ، مثلًا: سيرفر 400', ctx: {'await': 'expnew'}, options: [_o('رجوع', 'menu')]);
+        return;
+      case 'exp_edit':
+        final e = await Adm.get('expenses?month=eq.${_perNow()}&select=id,name,amount&order=id') as List;
+        if (e.isEmpty) {
+          await Asst.say('مفيش مصاريف متسجّلة الشهر ده.', options: [_o('أضيف مصروف', 'exp_add'), _o('خلاص', 'menu')]);
+          return;
+        }
+        await Asst.say('عدّل أنهي مصروف؟', options: [for (final x in e) _o('${ss((x as Map)['name'])} (${_n(x['amount'])})', 'exp_one', {'eid': ss(x['id'])}), _o('خلاص', 'menu')]);
+        return;
+      case 'exp_one':
+        await Asst.say('اكتب المبلغ الجديد.', ctx: {'await': 'expamt', 'eid': ss(d['eid'])}, options: [_o('رجوع', 'exp_edit')]);
+        return;
       case 'menu':
-        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list')]);
+        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list'), _o('حجز الجدية', 'dep_list'), _o('المصاريف', 'exp_edit')]);
         return;
       case 'pay_now':
         return Asst.payOpening(_perNow(), kind: 'pay_manual');
@@ -594,6 +746,19 @@ class _AsstPageState extends State<AsstPage> {
         decoration: BoxDecoration(color: me ? const Color(0xFF1F5E48) : const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Directionality(textDirection: TextDirection.rtl, child: SizedBox(width: double.infinity, child: Text(ss(m['body']), style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.55)))),
+          if (m['ctx'] is Map && (m['ctx'] as Map)['img'] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FutureBuilder<String?>(
+                future: Adm.signedUrl(ss((m['ctx'] as Map)['bucket']), ss((m['ctx'] as Map)['img'])),
+                builder: (c, sn) => sn.data == null
+                    ? Text(sn.connectionState == ConnectionState.done ? 'مقدرتش أفتح الصورة' : '…', style: const TextStyle(color: kInk2))
+                    : GestureDetector(
+                        onTap: () => showDialog(context: context, builder: (_) => Dialog(backgroundColor: Colors.black, child: InteractiveViewer(child: Image.network(sn.data!)))),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(sn.data!, height: 220, fit: BoxFit.cover)),
+                      ),
+              ),
+            ),
           if (opts.isNotEmpty && latest) ...[
             const SizedBox(height: 10),
             Directionality(
