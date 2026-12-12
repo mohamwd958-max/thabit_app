@@ -5,6 +5,7 @@ import '../theme.dart';
 import 'adm.dart';
 import 'chat.dart';
 import 'status.dart';
+import 'assistant_chat.dart';
 import 'ui.dart';
 
 /// Messenger: every student conversation (trainee_messages). Loads the whole history, page by page, and checks the count.
@@ -24,11 +25,13 @@ class _MessengerPageState extends State<MessengerPage> {
   Set<String> _arch = {};
   List<Map<String, dynamic>> _st = [];
   bool _showArch = false;
+  Map<String, dynamic>? _asLast;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadAsst();
     _tm = Timer.periodic(const Duration(seconds: 20), (_) => _load());
   }
 
@@ -61,6 +64,38 @@ class _MessengerPageState extends State<MessengerPage> {
     } catch (e) {
       if (mounted && _all == null) setState(() => _err = '$e');
     }
+  }
+
+  Future<void> _loadAsst() async {
+    try {
+      await Asst.ensureMonthly();
+      final r = await Adm.get('asst_msgs?order=id.desc&limit=1') as List;
+      if (mounted) setState(() => _asLast = r.isEmpty ? null : Map<String, dynamic>.from(r.first as Map));
+    } catch (_) {}
+  }
+
+  Widget _asstRow() {
+    final l = _asLast, pending = l != null && ss(l['role']) == 'asst' && (l['options'] as List?)?.isNotEmpty == true;
+    return GestureDetector(
+      onTap: () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => const AsstPage()));
+        _loadAsst();
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: const Color(0x1434D399), borderRadius: BorderRadius.circular(16), border: Border.all(color: kAc.withOpacity(.5))),
+        child: Row(children: [
+          const CircleAvatar(radius: 22, backgroundColor: Color(0x3334D399), child: Icon(Icons.auto_awesome, color: kAc)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('المساعد', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(l == null ? 'مراجعة المدفوعات وتفاصيل الطلبة' : ss(l['body']).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12.5)),
+          ])),
+          if (pending) Container(width: 10, height: 10, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle)),
+        ]),
+      ),
+    );
   }
 
   Future<void> _addStatus() async {
@@ -130,6 +165,7 @@ class _MessengerPageState extends State<MessengerPage> {
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 30), children: [
         TextField(onChanged: (v) => setState(() => _q = v), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'دوّر على طالب…', hintStyle: const TextStyle(color: kInk2), prefixIcon: const Icon(Icons.search, color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)))),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${_all!.length} رسالة · ${by.length} محادثة${ok ? ' · كله اتحمّل ✓' : ' · ⚠ السيرفر فيه $_server'}', style: TextStyle(color: ok ? kInk2 : const Color(0xFFF87171), fontSize: 12))),
+        if (!_showArch) _asstRow(),
         if (!_showArch) StatusStrip(items: _st, profiles: _prof, onAdd: _addStatus, onOpen: _openStatus),
         if (archivedCount > 0 || _showArch) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _showArch = !_showArch), icon: Icon(_showArch ? Icons.arrow_back : Icons.archive_outlined, size: 18), label: Text(_showArch ? 'رجوع للمحادثات' : 'المؤرشف ($archivedCount)'))),
         for (final n in list)

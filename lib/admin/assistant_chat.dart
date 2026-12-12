@@ -1,0 +1,363 @@
+import 'package:flutter/material.dart';
+import '../theme.dart';
+import 'adm.dart';
+import 'ui.dart';
+
+const _months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+String _perName(String p) {
+  final a = p.split('-');
+  return a.length == 2 ? '${_months[(int.tryParse(a[1]) ?? 1) - 1]} ${a[0]}' : p;
+}
+
+String _perNow() {
+  final n = DateTime.now();
+  return '${n.year}-${n.month.toString().padLeft(2, '0')}';
+}
+
+String _n(dynamic v) {
+  final d = num.tryParse(ss(v)) ?? 0;
+  return d == d.roundToDouble() ? '${d.round()}' : d.toStringAsFixed(1);
+}
+
+Map<String, dynamic> _o(String l, String a, [Map<String, dynamic>? d]) => {'l': l, 'a': a, 'd': d ?? {}};
+
+/// Persistent assistant channel (table asst_msgs). Never deletes anything; every answer is stored.
+class Asst {
+  static Future<Map<String, dynamic>> say(String body, {List<Map<String, dynamic>>? options, String? kind, Map<String, dynamic>? ctx, String role = 'asst'}) async {
+    final r = await Adm.postRet('asst_msgs', {'role': role, 'body': body, 'options': options, 'kind': kind, 'ctx': ctx});
+    return Map<String, dynamic>.from((r as List).first as Map);
+  }
+
+  static bool _isActive(Map s) => RegExp(r'^active', caseSensitive: false).hasMatch(ss(s['status_as_of_today']).trim()) && ss(s['trainee']).toLowerCase().trim() != 'thabit mock';
+
+  static Future<Map<String, dynamic>> snap(String p) async {
+    final st = (await Adm.get('basic_info?select=id,trainee,status_as_of_today,billing_note,subscription&limit=1000') as List).where((s) => _isActive(s as Map)).map((e) => Map<String, dynamic>.from(e as Map)).toList()
+      ..sort((a, b) => ss(a['trainee']).toLowerCase().compareTo(ss(b['trainee']).toLowerCase()));
+    final bills = {for (final b in (await Adm.get('bills?period=eq.$p&select=id,trainee_id,status,amount,paid_amount&limit=1000') as List)) ss((b as Map)['trainee_id']): Map<String, dynamic>.from(b)};
+    final paid = <Map<String, dynamic>>[], unpaid = <Map<String, dynamic>>[], waived = <Map<String, dynamic>>[], deferred = <Map<String, dynamic>>[];
+    for (final s in st) {
+      final b = bills[ss(s['id'])], k = ss(b?['status']);
+      s['bill'] = b;
+      (k == 'paid' ? paid : k == 'waived' ? waived : k == 'deferred' ? deferred : unpaid).add(s);
+    }
+    return {'paid': paid, 'unpaid': unpaid, 'waived': waived, 'deferred': deferred, 'all': st};
+  }
+
+  static String _names(List l) => l.isEmpty ? '—' : l.map((s) => ss(s['trainee'])).join('، ');
+
+  static Future<void> payOpening(String p, {String kind = 'pay_check'}) async {
+    final s = await snap(p);
+    final un = s['unpaid'] as List, pd = s['paid'] as List, wv = s['waived'] as List, df = s['deferred'] as List;
+    var b = '${kind == 'pay_check' ? 'أول أسبوع في الشهر خلّص 🗓 — ' : ''}مراجعة مدفوعات ${_perName(p)}\n\n✅ دفعوا (${pd.length}): ${_names(pd)}';
+    b += '\n⏳ لسه ما دفعوش (${un.length}): ${_names(un)}';
+    if (df.isNotEmpty) b += '\n🕓 مؤجلين (${df.length}): ${_names(df)}';
+    if (wv.isNotEmpty) b += '\n🚫 معفيين (${wv.length}): ${_names(wv)}';
+    if (un.isEmpty) {
+      await say('$b\n\nكله متسجّل ✓. مفيش حد ناقص.', kind: kind, ctx: {'period': p}, options: [_o('تفاصيل طالب', 'details'), _o('خلاص', 'menu')]);
+    } else {
+      await say('$b\n\nفي حد من اللي ما دفعوش المفروض يدفع؟', kind: kind, ctx: {'period': p}, options: [
+        _o('لا، ولا واحد منهم', 'none', {'p': p}),
+        _o('أيوة، فيه ناس', 'review', {'p': p}),
+        _o('راجعهم واحد واحد', 'review', {'p': p}),
+        _o('تفاصيل طالب', 'details'),
+      ]);
+    }
+  }
+
+  static Future<void> ensureMonthly() async {
+    final n = DateTime.now();
+    if (n.day < 7) return;
+    final p = _perNow();
+    final ex = await Adm.get('asst_msgs?kind=eq.pay_check&ctx->>period=eq.$p&select=id&limit=1') as List;
+    if (ex.isEmpty) await payOpening(p);
+  }
+}
+
+class AsstPage extends StatefulWidget {
+  const AsstPage({super.key});
+  @override
+  State<AsstPage> createState() => _AsstPageState();
+}
+
+class _AsstPageState extends State<AsstPage> {
+  List<Map<String, dynamic>> _m = [];
+  bool _busy = false, _loading = true;
+  final _t = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      await Asst.ensureMonthly();
+    } catch (_) {}
+    await _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await Adm.get('asst_msgs?order=id.desc&limit=300') as List;
+      if (mounted) setState(() { _m = r.map((e) => Map<String, dynamic>.from(e as Map)).toList(); _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Map<String, dynamic>? get _last => _m.isEmpty ? null : _m.first;
+
+  void _toast(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> _run(Future<void> Function() f) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await f();
+    } catch (e) {
+      _toast('$e');
+      try { await Asst.say('حصلت مشكلة: $e'); } catch (_) {}
+    }
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  // ---------- actions ----------
+  Future<void> _tap(Map o) => _run(() async {
+        await Asst.say(ss(o['l']), role: 'me');
+        await _act(ss(o['a']), Map<String, dynamic>.from((o['d'] ?? {}) as Map));
+      });
+
+  Future<void> _send() async {
+    final t = _t.text.trim();
+    if (t.isEmpty) return;
+    _t.clear();
+    await _run(() async {
+      await Asst.say(t, role: 'me');
+      final ctx = _last?['ctx'] is Map ? Map<String, dynamic>.from(_last!['ctx'] as Map) : <String, dynamic>{};
+      if (ctx['await'] == 'note') {
+        await Adm.patch('basic_info?id=eq.${ctx['sid']}', {'billing_note': t});
+        await Asst.say('اتحفظت الملاحظة ✓');
+        return _ask(ss(ctx['sid']), ss(ctx['p']), (ctx['q'] as List?)?.map((e) => '$e').toList() ?? []);
+      }
+      return _search(t);
+    });
+  }
+
+  Future<void> _search(String t) async {
+    final all = (await Adm.get('basic_info?select=id,trainee&limit=1000') as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final q = t.toLowerCase();
+    final m = all.where((s) => ss(s['trainee']).toLowerCase().contains(q)).take(6).toList();
+    if (m.isEmpty) return void await Asst.say('ملقيتش طالب بالاسم ده. جرّب جزء تاني من الاسم.', options: [_o('القايمة', 'menu')]);
+    if (m.length == 1) return _act('stu', {'sid': ss(m.first['id'])});
+    await Asst.say('تقصد مين؟', options: [for (final s in m) _o(ss(s['trainee']), 'stu', {'sid': ss(s['id'])})]);
+  }
+
+  Future<Map<String, dynamic>?> _student(String id) async {
+    final r = await Adm.get('basic_info?id=eq.$id&select=*&limit=1') as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first as Map);
+  }
+
+  Future<Map<String, dynamic>?> _bill(String sid, String p) async {
+    final r = await Adm.get('bills?trainee_id=eq.$sid&period=eq.$p&select=*&limit=1') as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first as Map);
+  }
+
+  Future<void> _ask(String sid, String p, List<String> q) async {
+    final s = await _student(sid), b = await _bill(sid, p);
+    if (s == null) return;
+    var body = '${ss(s['trainee'])}\n';
+    body += b == null ? 'مفيش فاتورة ${_perName(p)} ليه' : 'فاتورة ${_perName(p)}: ${_n(b['amount'])} جنيه — ${ss(b['status'])}';
+    if (ss(s['billing_note']).isNotEmpty) body += '\n📝 ${ss(s['billing_note'])}';
+    body += '\n\nإيه الوضع؟';
+    final d = {'sid': sid, 'p': p, 'q': q};
+    await Asst.say(body, kind: 'review', ctx: {'period': p}, options: [
+      _o('دفع ✓', 'pay', d),
+      _o('مش المفروض يدفع', 'nopay', d),
+      if (b != null) _o('مؤجل', 'defer', d),
+      _o('لسه عليه يدفع', 'still', d),
+      _o('أكتب حالته 📝', 'note', d),
+      _o('غيّر الستاتس', 'st', d),
+      _o('تخطي', 'next', d),
+    ]);
+  }
+
+  Future<void> _next(String p, List<String> q) async {
+    if (q.isEmpty) {
+      await Asst.say('خلّصنا المراجعة ✓', options: [_o('تفاصيل طالب', 'details'), _o('ملخص تاني للمدفوعات', 'pay_now'), _o('خلاص', 'menu')]);
+      return;
+    }
+    await _ask(q.first, p, q.sublist(1));
+  }
+
+  Future<void> _act(String a, Map<String, dynamic> d) async {
+    final p = ss(d['p']).isEmpty ? _perNow() : ss(d['p']);
+    final sid = ss(d['sid']);
+    final q = (d['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
+    switch (a) {
+      case 'menu':
+        return void await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details')]);
+      case 'pay_now':
+        return Asst.payOpening(_perNow(), kind: 'pay_manual');
+      case 'none':
+        final s = await Asst.snap(p);
+        final un = s['unpaid'] as List;
+        return void await Asst.say('هعفي ${un.length} طالب (${Asst._names(un)}) من ${_perName(p)} ومش هيتحسب عليهم. أأكّد؟', options: [_o('أكّد', 'none_ok', {'p': p}), _o('لا، راجعهم واحد واحد', 'review', {'p': p})]);
+      case 'none_ok':
+        final s = await Asst.snap(p);
+        var c = 0;
+        for (final x in s['unpaid'] as List) {
+          final b = x['bill'];
+          await Adm.rpc('admin_bill_waive', {'p_bill': b == null ? null : b['id'], 'p_trainee': b == null ? x['id'] : null});
+          c++;
+        }
+        return void await Asst.say('تمام، اتعفى $c طالب ✓', options: [_o('تفاصيل طالب', 'details'), _o('خلاص', 'menu')]);
+      case 'review':
+        final ids = q.isNotEmpty ? q : [for (final x in (await Asst.snap(p))['unpaid'] as List) ss(x['id'])];
+        return _next(p, ids);
+      case 'next':
+        return _next(p, q);
+      case 'still':
+        await Asst.say('تمام، لسه عليه ✓');
+        return _next(p, q);
+      case 'pay':
+        var b = await _bill(sid, p);
+        if (b == null) {
+          await Adm.rpc('admin_bill_make', {'p_trainee': sid});
+          b = await _bill(sid, p);
+        }
+        if (b == null || (num.tryParse(ss(b['amount'])) ?? 0) <= 0) {
+          await Asst.say('مقدرتش أسجّل الدفع لوحدي (مفيش فاتورة بمبلغ). سجّله من Monthly obligations.');
+        } else {
+          final now = DateTime.now().toUtc().toIso8601String();
+          await Adm.patch('bills?id=eq.${b['id']}', {'status': 'paid', 'paid_at': now, 'paid_amount': b['amount']});
+          try { await Adm.patch('basic_info?id=eq.$sid', {'paid_month': p, 'paid_amount': b['amount'], 'paid_at': now}); } catch (_) {}
+          await Asst.say('سجّلت الدفع ✓ (${_n(b['amount'])} جنيه)');
+        }
+        return _next(p, q);
+      case 'nopay':
+        final b = await _bill(sid, p);
+        await Adm.rpc('admin_bill_waive', {'p_bill': b?['id'], 'p_trainee': b == null ? sid : null});
+        await Asst.say('اتعفى من ${_perName(p)} ✓');
+        return _next(p, q);
+      case 'defer':
+        final b = await _bill(sid, p);
+        if (b != null) await Adm.rpc('admin_bill_defer', {'p_bill': b['id']});
+        await Asst.say('اتأجّل ✓');
+        return _next(p, q);
+      case 'note':
+        return void await Asst.say('اكتب حالته وهحفظها في ملاحظة الفواتير بتاعته.', ctx: {'await': 'note', 'sid': sid, 'p': p, 'q': q}, options: [_o('رجوع', 'ask', d)]);
+      case 'ask':
+        return _ask(sid, p, q);
+      case 'st':
+        return void await Asst.say('الستاتس الجديد؟', options: [for (final v in ['Active', 'Paused', 'Past', 'Pending']) _o(v, 'setst', {...d, 'v': v})]);
+      case 'setst':
+        await Adm.patch('basic_info?id=eq.$sid', {'status_as_of_today': ss(d['v'])});
+        await Asst.say('الستاتس بقى ${ss(d['v'])} ✓');
+        return d.containsKey('q') ? _next(p, q) : _act('stu', {'sid': sid});
+      case 'details':
+        final all = ((await Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=1000')) as List).where((s) => Asst._isActive(s as Map)).map((e) => Map<String, dynamic>.from(e as Map)).take(12).toList()
+          ..sort((x, y) => ss(x['trainee']).toLowerCase().compareTo(ss(y['trainee']).toLowerCase()));
+        return void await Asst.say('مين الطالب؟ اختار أو اكتب الاسم تحت.', options: [for (final s in all) _o(ss(s['trainee']), 'stu', {'sid': ss(s['id'])})]);
+      case 'stu':
+        final s = await _student(sid);
+        return void await Asst.say('${ss(s?['trainee'])} — أنهي تفاصيل؟', options: [_o('الماليات', 'd_fin', d), _o('الحضور والساعات', 'd_att', d), _o('الحالة والبيانات', 'd_info', d), _o('كله', 'd_all', d)]);
+      case 'd_fin':
+      case 'd_att':
+      case 'd_info':
+      case 'd_all':
+        final s = await _student(sid);
+        if (s == null) return;
+        final parts = <String>[];
+        if (a == 'd_fin' || a == 'd_all') parts.add(await _fin(s));
+        if (a == 'd_att' || a == 'd_all') parts.add(await _att(sid));
+        if (a == 'd_info' || a == 'd_all') parts.add(_info(s));
+        return void await Asst.say('${ss(s['trainee'])}\n\n${parts.join('\n\n')}', options: [_o('تفاصيل تانية للطالب ده', 'stu', d), _o('غيّر الستاتس', 'st', d), _o('طالب تاني', 'details'), _o('القايمة', 'menu')]);
+    }
+  }
+
+  Future<String> _fin(Map s) async {
+    final b = await Adm.get('bills?trainee_id=eq.${s['id']}&order=period.desc&limit=6&select=period,status,amount,paid_amount,paid_at') as List;
+    final l = b.isEmpty ? 'مفيش فواتير' : b.map((x) => '• ${_perName(ss(x['period']))}: ${_n(x['amount'])} — ${ss(x['status'])}${ss(x['paid_at']).isEmpty ? '' : ' (${ss(x['paid_at']).split('T').first})'}').join('\n');
+    return '💰 الماليات\nالاشتراك: ${_n(s['subscription'])} جنيه · نظام الفاتورة: ${ss(s['bill_mode'])}\n$l${ss(s['billing_note']).isEmpty ? '' : '\n📝 ${ss(s['billing_note'])}'}';
+  }
+
+  Future<String> _att(String sid) async {
+    final n = DateTime.now();
+    String f(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-01';
+    final cur = DateTime(n.year, n.month), prev = DateTime(n.year, n.month - 1);
+    final r = await Adm.get('daily_supply?trainee_id=eq.$sid&supply_date=gte.${f(prev)}&select=supply_date,total_minutes&limit=1000') as List;
+    var a = 0.0, b = 0.0, da = 0, db = 0;
+    for (final x in r) {
+      final d = DateTime.tryParse(ss(x['supply_date']));
+      final m = num.tryParse(ss(x['total_minutes']))?.toDouble() ?? 0;
+      if (d == null) continue;
+      if (d.year == cur.year && d.month == cur.month) { a += m; da++; } else { b += m; db++; }
+    }
+    return '⏱ الحضور\nالشهر ده: ${(a / 60).toStringAsFixed(1)} ساعة ($da يوم)\nالشهر اللي فات: ${(b / 60).toStringAsFixed(1)} ساعة ($db يوم)';
+  }
+
+  String _info(Map s) {
+    String l(String k, String v) => ss(v).isEmpty ? '' : '\n$k: $v';
+    return '👤 الحالة والبيانات${l('الستاتس', ss(s['status_as_of_today']))}${l('المستوى', ss(s['level']))}${l('الرتبة', ss(s['rank']))}${l('تاريخ الانضمام', ss(s['joining_date']))}${l('التليفون', ss(s['preferred_phone']))}${l('أيام في الأسبوع', ss(s['days_a_week']))}${l('وقت الجلسة', ss(s['session_time']))}${l('نوع الحضور', ss(s['attendance_type']))}';
+  }
+
+  // ---------- UI ----------
+  Widget _bubble(Map<String, dynamic> m, bool latest) {
+    final me = ss(m['role']) == 'me';
+    final opts = (m['options'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+    return Align(
+      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .86),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: me ? const Color(0xFF1F5E48) : const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Directionality(textDirection: TextDirection.rtl, child: SizedBox(width: double.infinity, child: Text(ss(m['body']), style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.55)))),
+          if (opts.isNotEmpty && latest) ...[
+            const SizedBox(height: 10),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final o in opts)
+                  GestureDetector(onTap: _busy ? null : () => _tap(o), child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8), decoration: BoxDecoration(color: const Color(0x2234D399), borderRadius: BorderRadius.circular(20), border: Border.all(color: kAc)), child: Text(ss(o['l']), style: const TextStyle(color: kAc, fontWeight: FontWeight.w800, fontSize: 13)))),
+              ]),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('المساعد', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)), actions: [IconButton(onPressed: _busy ? null : () => _run(() => _act('menu', {})), icon: const Icon(Icons.apps))]),
+      body: Column(children: [
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _m.isEmpty
+                  ? Center(child: TextButton(onPressed: () => _run(() => _act('menu', {})), child: const Text('ابدأ')))
+                  : ListView.builder(reverse: true, padding: const EdgeInsets.all(12), itemCount: _m.length, itemBuilder: (_, i) => _bubble(_m[i], i == 0)),
+        ),
+        if (_busy) const LinearProgressIndicator(minHeight: 2),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+            child: Row(children: [
+              Expanded(child: TextField(controller: _t, onSubmitted: (_) => _send(), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب اسم طالب أو ملاحظة…', filled: true, fillColor: const Color(0x14FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 16)))),
+              const SizedBox(width: 8),
+              GestureDetector(onTap: _send, child: Container(width: 44, height: 44, decoration: const BoxDecoration(color: kAc, shape: BoxShape.circle), child: const Icon(Icons.send_rounded, color: Colors.black))),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
