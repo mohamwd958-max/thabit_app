@@ -1,4 +1,6 @@
+import 'dart:ui';
 import 'dart:async';
+import 'admin/island.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -45,7 +47,7 @@ Future<void> showUpdatePrompt() async {
   final u = updateAvailable.value, ctx = navKey.currentContext;
   if (u == null || ctx == null || _dialogOpen) return;
   _dialogOpen = true;
-  await showDialog<void>(context: ctx, builder: (_) => _UpdateDialog(url: u.url, n: u.n));
+  await showDialog<void>(context: ctx, barrierColor: const Color(0x66000000), builder: (_) => Stack(children: [Positioned.fill(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9), child: const SizedBox.expand())), _UpdateDialog(url: u.url, n: u.n)]));
   _dialogOpen = false;
 }
 
@@ -60,7 +62,8 @@ class UpdateHost extends StatefulWidget {
 class _UpdateHostState extends State<UpdateHost> with WidgetsBindingObserver {
   DateTime? _away;
   bool _hidden = false; // "not interested" for this session
-  Timer? _tm;
+  Timer? _tm, _bt;
+  bool _badge = false; // the glass notice shows for 5 s, then comes back a few minutes later
 
   @override
   void initState() {
@@ -71,10 +74,20 @@ class _UpdateHostState extends State<UpdateHost> with WidgetsBindingObserver {
       if (mounted && updateAvailable.value != null) showUpdatePrompt();
     });
     _tm = Timer.periodic(const Duration(minutes: 30), (_) => refreshUpdate());
+    updateAvailable.addListener(_flash);
+    _bt = Timer.periodic(const Duration(minutes: 5), (_) => _flash());
+  }
+
+  void _flash() {
+    if (!mounted || updateAvailable.value == null || _hidden) return;
+    setState(() => _badge = true);
+    Future.delayed(const Duration(seconds: 5), () { if (mounted) setState(() => _badge = false); });
   }
 
   @override
   void dispose() {
+    _bt?.cancel();
+    updateAvailable.removeListener(_flash);
     _tm?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -102,27 +115,32 @@ class _UpdateHostState extends State<UpdateHost> with WidgetsBindingObserver {
       ValueListenableBuilder<UpdateInfo?>(
         valueListenable: updateAvailable,
         builder: (_, u, __) {
-          if (u == null || _hidden) return const SizedBox.shrink();
-          return Positioned(
-            top: MediaQuery.of(context).padding.top + 6,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: GestureDetector(
-                onTap: showUpdatePrompt,
-                child: Container(
-                  height: 36,
-                  constraints: BoxConstraints(minWidth: MediaQuery.of(context).size.width * .32),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(color: const Color(0xFF17171A), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x24FFFFFF)), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 6))]),
-                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF34D399), shape: BoxShape.circle)),
-                    const SizedBox(width: 6),
-                    Text(t('upd_badge'), style: const TextStyle(color: Th.cream, fontSize: 12, fontWeight: FontWeight.w700, decoration: TextDecoration.none)),
-                  ]),
+          final pad = MediaQuery.of(context).padding.top, w = MediaQuery.of(context).size.width;
+          final on = u != null && !_hidden && _badge;
+          return Positioned.fill(
+            child: Stack(children: [
+              IslandCurtain(show: on, height: pad + 74),
+              Positioned(
+                top: pad + 8,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !on,
+                  child: Center(
+                    child: AnimatedSlide(
+                      offset: on ? Offset.zero : const Offset(0, -2.6),
+                      duration: const Duration(milliseconds: 520),
+                      curve: on ? Curves.easeOutBack : Curves.easeIn,
+                      child: AnimatedOpacity(
+                        opacity: on ? 1 : 0,
+                        duration: const Duration(milliseconds: 300),
+                        child: GestureDetector(onTap: showUpdatePrompt, child: GlassCapsule(minWidth: w * .42, child: Text('نسخة جديدة', style: islandText(14, FontWeight.w800, Colors.white)))),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ]),
           );
         },
       ),
