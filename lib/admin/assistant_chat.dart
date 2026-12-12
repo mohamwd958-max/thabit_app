@@ -179,11 +179,7 @@ class Asst {
       await say('قرّب آخر الشهر 🧾 — فيه مصاريف شهرية ثابتة (اشتراكات، سيرفر…) نسجّلها؟', kind: 'exp_check', ctx: {'period': p}, options: [_o('أضيف مصروف', 'exp_add'), _o('مفيش', 'menu')]);
       return;
     }
-    await say('قرّب آخر الشهر 🧾 — المصاريف الثابتة اللي اتسجّلت قبل كده:
-${list.map((x) => '• ${ss(x['name'])}: ${_n(x['amount'])} ج').join('
-')}
-
-نكرّرها على ${_perName(p)}؟', kind: 'exp_check', ctx: {'period': p, 'prev': prev}, options: [_o('كرّرها زي ما هي', 'exp_copy'), _o('عدّل مبلغ', 'exp_edit'), _o('أضيف مصروف', 'exp_add'), _o('مش دلوقتي', 'menu')]);
+    await say('قرّب آخر الشهر 🧾 — المصاريف الثابتة اللي اتسجّلت قبل كده:\n${list.map((x) => '• ${ss(x['name'])}: ${_n(x['amount'])} ج').join('\n')}\n\nنكرّرها على ${_perName(p)}؟', kind: 'exp_check', ctx: {'period': p, 'prev': prev}, options: [_o('كرّرها زي ما هي', 'exp_copy'), _o('عدّل مبلغ', 'exp_edit'), _o('أضيف مصروف', 'exp_add'), _o('مش دلوقتي', 'menu')]);
   }
 
   static Future<void> ensureMonthly() async {
