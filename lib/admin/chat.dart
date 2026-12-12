@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'status.dart';
 import 'ui.dart';
 
 String mediaUrl(Map m) {
@@ -446,7 +447,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     try {
       _folder ??= await Adm.rpc('admin_msg_folder', {'p_trainee_id': widget.id}) as String?;
       if (_folder == null || _folder!.length != 32) throw Exception('مفيش فولدر للطالب');
-      final path = '$_folder/${DateTime.now().millisecondsSinceEpoch}-${(DateTime.now().microsecond * 7919).toRadixString(36)}.$ext';
+      final path = '$_folder/${DateTime.now().millisecondsSinceEpoch}-${randTag()}.$ext';
       final r = await http.post(Uri.parse('$sbUrl/storage/v1/object/messenger/$path'), headers: {'apikey': sbKey, 'Authorization': 'Bearer $sbKey', 'Content-Type': _mime(ext), 'x-upsert': 'false'}, body: await f.readAsBytes());
       if (r.statusCode >= 300) throw Exception('الرفع فشل (${r.statusCode})');
       await Adm.post('trainee_messages', {'trainee': widget.name, 'sender': 'trainer', 'kind': kind, 'body': kind == 'file' ? (name ?? 'file.$ext') : null, 'media_bucket': 'messenger', 'media_path': path, 'duration_s': kind == 'audio' ? dur : null, 'quote': t['quote']});

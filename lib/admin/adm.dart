@@ -75,6 +75,13 @@ class Adm {
     return out;
   }
 
+  /// Insert, or update when the primary key already exists.
+  static Future<void> upsert(String path, Map<String, dynamic> body) async {
+    final h = await _h();
+    final r = await http.post(Uri.parse('$sbUrl/rest/v1/$path'), headers: {...h, 'Prefer': 'resolution=merge-duplicates,return=minimal'}, body: jsonEncode(body));
+    if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);
+  }
+
   static Future<void> delete(String path) async {
     final r = await http.delete(Uri.parse('$sbUrl/rest/v1/$path'), headers: await _h());
     if (r.statusCode >= 300) throw Exception(r.body.length > 160 ? r.body.substring(0, 160) : r.body);

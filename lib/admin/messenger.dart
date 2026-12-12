@@ -4,6 +4,7 @@ import '../api.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'chat.dart';
+import 'status.dart';
 import 'ui.dart';
 
 /// Messenger: every student conversation (trainee_messages). Loads the whole history, page by page, and checks the count.
@@ -19,6 +20,10 @@ class _MessengerPageState extends State<MessengerPage> {
   int _server = -1;
   String _err = '', _q = '';
   Timer? _tm;
+  Map<String, Map<String, dynamic>> _prof = {};
+  Set<String> _arch = {};
+  List<Map<String, dynamic>> _st = [];
+  bool _showArch = false;
 
   @override
   void initState() {
@@ -39,17 +44,64 @@ class _MessengerPageState extends State<MessengerPage> {
         Adm.all('trainee_messages?select=*&order=id.asc'),
         Adm.count('trainee_messages?select=id'),
         Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=2000'),
+        Adm.get('msg_profiles?select=*&limit=2000').catchError((_) => []),
+        Adm.get('msg_conv_meta?select=*&archived=eq.true&limit=2000').catchError((_) => []),
+        Adm.get('msg_status?select=*&expires_at=gt.${Uri.encodeComponent(DateTime.now().toUtc().toIso8601String())}&order=created_at.asc&limit=500').catchError((_) => []),
       ]);
       if (!mounted) return;
       setState(() {
         _all = r[0] as List<Map<String, dynamic>>;
         _server = r[1] as int;
         _students = (r[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _prof = {for (final x in (r[3] as List)) ss(x['trainee']): Map<String, dynamic>.from(x as Map)};
+        _arch = {for (final x in (r[4] as List)) ss(x['trainee'])};
+        _st = (r[5] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _err = '';
       });
     } catch (e) {
       if (mounted && _all == null) setState(() => _err = '$e');
     }
+  }
+
+  Future<void> _addStatus() async {
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const StatusComposer()));
+    if (ok == true) _load();
+  }
+
+  Future<void> _openStatus(String author) async {
+    final it = _st.where((x) => ss(x['author']) == author).toList();
+    if (it.isEmpty) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => StatusViewer(author: author, items: it, mine: author == kAdminAuthor)));
+    _load();
+  }
+
+  Future<void> _convMenu(String n, String? id) async {
+    final arch = _arch.contains(n), av = ss(_prof[n]?['avatar_path']);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(14), child: Text(n, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
+          if (av.isNotEmpty) ListTile(leading: const Icon(Icons.account_circle_outlined, color: Th.cream), title: const Text('عرض الصورة', style: TextStyle(color: Th.cream)), onTap: () { Navigator.pop(c); showDialog<void>(context: context, builder: (_) => Dialog(backgroundColor: Colors.black, insetPadding: EdgeInsets.zero, child: InteractiveViewer(child: Image.network(publicUrl(av))))); }),
+          if (ss(_prof[n]?['bio']).isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 8), child: Text(ss(_prof[n]!['bio']), style: const TextStyle(color: kInk2, fontSize: 13))),
+          ListTile(
+            leading: Icon(arch ? Icons.unarchive_outlined : Icons.archive_outlined, color: Th.cream),
+            title: Text(arch ? 'إلغاء الأرشفة' : 'أرشفة المحادثة', style: const TextStyle(color: Th.cream)),
+            onTap: () async {
+              Navigator.pop(c);
+              try {
+                await Adm.upsert('msg_conv_meta', {'trainee': n, 'archived': !arch, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+                await _load();
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+              }
+            },
+          ),
+          ListTile(leading: const Icon(Icons.groups_outlined, color: kInk2), title: const Text('ضمّه في جروب (قريبًا)', style: TextStyle(color: kInk2)), onTap: () => Navigator.pop(c)),
+        ]),
+      ),
+    );
   }
 
   @override
@@ -64,7 +116,8 @@ class _MessengerPageState extends State<MessengerPage> {
     final names = <String>{...by.keys, ..._students.where((s) => ss(s['status_as_of_today']).toLowerCase().startsWith('active')).map((s) => ss(s['trainee']))}..removeWhere((n) => n.isEmpty);
     int un(String n) => (by[n] ?? []).where((m) => m['sender'] == 'trainee' && m['read_at'] == null).length;
     String last(String n) => (by[n] ?? []).isEmpty ? '' : ss(by[n]!.last['created_at']);
-    final list = names.where((n) => _q.isEmpty || n.toLowerCase().contains(_q.toLowerCase())).toList()
+    final archivedCount = names.where(_arch.contains).length;
+    final list = names.where((n) => _showArch == _arch.contains(n)).where((n) => _q.isEmpty || n.toLowerCase().contains(_q.toLowerCase()) || ss(_prof[n]?['nickname']).toLowerCase().contains(_q.toLowerCase())).toList()
       ..sort((a, b) {
         final y = last(b).compareTo(last(a));
         return y != 0 ? y : a.compareTo(b);
@@ -77,8 +130,11 @@ class _MessengerPageState extends State<MessengerPage> {
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 30), children: [
         TextField(onChanged: (v) => setState(() => _q = v), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'دوّر على طالب…', hintStyle: const TextStyle(color: kInk2), prefixIcon: const Icon(Icons.search, color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)))),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${_all!.length} رسالة · ${by.length} محادثة${ok ? ' · كله اتحمّل ✓' : ' · ⚠ السيرفر فيه $_server'}', style: TextStyle(color: ok ? kInk2 : const Color(0xFFF87171), fontSize: 12))),
+        if (!_showArch) StatusStrip(items: _st, profiles: _prof, onAdd: _addStatus, onOpen: _openStatus),
+        if (archivedCount > 0 || _showArch) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _showArch = !_showArch), icon: Icon(_showArch ? Icons.arrow_back : Icons.archive_outlined, size: 18), label: Text(_showArch ? 'رجوع للمحادثات' : 'المؤرشف ($archivedCount)'))),
         for (final n in list)
           GestureDetector(
+            onLongPress: () => _convMenu(n, ids[n]),
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n], count: (by[n] ?? []).length)));
               _load();
@@ -88,10 +144,11 @@ class _MessengerPageState extends State<MessengerPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
               child: Row(children: [
-                CircleAvatar(radius: 20, backgroundColor: const Color(0x1FFFFFFF), child: Text(n[0].toUpperCase(), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
+                Avatar(n, path: ss(_prof[n]?['avatar_path']), r: 22, ring: _st.any((x) => ss(x['author']) == n) ? kAc : null),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(n, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
+                  Text(ss(_prof[n]?['nickname']).isEmpty ? n : '${_prof[n]!['nickname']}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
+                  if (ss(_prof[n]?['nickname']).isNotEmpty) Text(n, style: const TextStyle(color: kInk2, fontSize: 11)),
                   Text((by[n] ?? []).isEmpty ? 'مفيش رسايل' : '${by[n]!.last['sender'] == 'trainer' ? 'أنت: ' : ''}${prevOf(by[n]!.last)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12.5)),
                 ])),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
