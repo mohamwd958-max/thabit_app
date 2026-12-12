@@ -294,7 +294,8 @@ class ChatPage extends StatefulWidget {
   final String name;
   final String? id;
   final int count;
-  const ChatPage({super.key, required this.name, this.id, this.count = 0});
+  final String? avatar;
+  const ChatPage({super.key, required this.name, this.id, this.count = 0, this.avatar});
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
@@ -306,7 +307,9 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   bool _loaded = false;
   String _quote = '', _editing = '';
   final _c = TextEditingController();
-  Timer? _tm;
+  Timer? _tm, _tt;
+  String? _typSent, _peer; // what I am showing the student / what the student is doing
+  DateTime _typAt = DateTime(2000), _keyAt = DateTime(2000);
   final _rec = AudioRecorder();
   bool _recording = false, _recPaused = false;
   String? _reviewPath;
@@ -331,11 +334,38 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     super.initState();
     _pull();
     _tm = Timer.periodic(const Duration(seconds: 3), (_) => _pull());
+    _tt = Timer.periodic(const Duration(seconds: 2), (_) => _syncTyping());
+  }
+
+  /// Tells the student I am typing / recording (and clears it), and reads whether he is.
+  Future<void> _syncTyping() async {
+    final want = (_recording && !_recPaused) ? 'recording' : (_c.text.trim().isNotEmpty && DateTime.now().difference(_keyAt).inSeconds < 5 ? 'typing' : null);
+    try {
+      if (want == null) {
+        if (_typSent != null) {
+          _typSent = null;
+          await Adm.delete('msg_typing?trainee=eq.${Uri.encodeComponent(widget.name)}&who=eq.admin');
+        }
+      } else if (want != _typSent || DateTime.now().difference(_typAt).inSeconds >= 3) {
+        _typSent = want;
+        _typAt = DateTime.now();
+        await Adm.upsert('msg_typing?on_conflict=trainee,who', {'trainee': widget.name, 'who': 'admin', 'kind': want, 'at': DateTime.now().toUtc().toIso8601String()});
+      }
+      final r = await Adm.get('msg_typing?trainee=eq.${Uri.encodeComponent(widget.name)}&who=eq.student&select=kind,at&limit=1') as List;
+      String? k;
+      if (r.isNotEmpty) {
+        final t = DateTime.tryParse(ss(r.first['at']));
+        if (t != null && DateTime.now().toUtc().difference(t.toUtc()).inSeconds < 7) k = ss(r.first['kind']);
+      }
+      if (mounted && k != _peer) setState(() => _peer = k);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _tm?.cancel();
+    _tt?.cancel();
+    if (_typSent != null) Adm.delete('msg_typing?trainee=eq.${Uri.encodeComponent(widget.name)}&who=eq.admin').catchError((_) {});
     _recT?.cancel();
     _sk.dispose();
     _rv.dispose();
@@ -373,7 +403,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       }
       List<Map<String, dynamic>> pins = _pins, tasks = _tasks;
       try {
-        pins = await Adm.all('msg_pins?trainee=eq.${Uri.encodeComponent(widget.name)}&kind=eq.pin&done_at=is.null&select=*&order=created_at.desc');
+        pins = (await Adm.all('msg_pins?trainee=eq.${Uri.encodeComponent(widget.name)}&kind=eq.pin&done_at=is.null&select=*&order=created_at.desc')).where((p) => p['due_at'] == null || DateTime.parse('${p['due_at']}').isAfter(DateTime.now())).toList();
       } catch (_) {}
       if (widget.id != null) {
         try {
@@ -623,8 +653,19 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
         await Adm.patch('msg_pins?id=eq.${ex['id']}', {'done_at': DateTime.now().toUtc().toIso8601String()});
       } else {
         if (_pinCount >= 3) return _toast('أقصى حاجة 3 حاجات مثبّتة. شيل واحدة الأول.');
+        final dur = await showModalBottomSheet<int>(
+          context: context,
+          backgroundColor: const Color(0xF01A1A1E),
+          builder: (c) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(padding: EdgeInsets.all(14), child: Text('تثبّتها لمدة قد إيه؟', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
+              for (final o in const [(24, '24 ساعة'), (72, '3 أيام'), (168, 'أسبوع'), (720, 'شهر'), (8760, 'سنة'), (0, 'من غير مدة')]) ListTile(title: Text(o.$2, style: const TextStyle(color: Th.cream)), onTap: () => Navigator.pop(c, o.$1)),
+            ]),
+          ),
+        );
+        if (dur == null) return;
         final t = ss(mk0(m)).isEmpty ? prevOf(m) : mk0(m);
-        await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'pin', 'message_id': m['id'], 'title': t.length > 140 ? t.substring(0, 140) : t});
+        await Adm.post('msg_pins', {'trainee': widget.name, 'kind': 'pin', 'message_id': m['id'], 'title': t.length > 140 ? t.substring(0, 140) : t, 'due_at': dur == 0 ? null : DateTime.now().toUtc().add(Duration(hours: dur)).toIso8601String()});
       }
       await _pull();
     } catch (e) {
@@ -903,6 +944,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       }
       kids.add(_bubble(m));
     }
+    if (_peer != null) kids.add(_TypingBubble(kind: _peer!));
     Widget field = _reviewPath != null
         ? Container(
             height: 44,
@@ -933,13 +975,30 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
                   GestureDetector(onTap: _recFinish, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.stop_circle_outlined, color: Th.cream, size: 24))),
                 ]),
               )
-            : TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
+            : TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) { _keyAt = DateTime.now(); setState(() {}); }, style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
     final hasText = _c.text.trim().isNotEmpty || _recording || _reviewPath != null;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Th.cream, title: Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          toolbarHeight: 84,
+          backgroundColor: Colors.black,
+          foregroundColor: Th.cream,
+          titleSpacing: 18,
+          title: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(children: [
+              Avatar(widget.name, path: widget.avatar, r: 25),
+              const SizedBox(width: 16),
+              Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                if (_peer != null) Text(_peer == 'recording' ? 'بيسجّل صوت…' : 'بيكتب…', style: const TextStyle(color: kAc, fontSize: 12, fontWeight: FontWeight.w600)),
+              ])),
+            ]),
+          ),
+        ),
         body: Stack(children: [
           const Positioned.fill(child: _Wallpaper()),
           Column(children: [
@@ -977,6 +1036,62 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
             ),
           ]),
         ]),
+      ),
+    );
+  }
+}
+
+/// WhatsApp-style "typing" bubble made of Thabit's dots: they chase each other and get knocked out of the bubble.
+class _TypingBubble extends StatefulWidget {
+  final String kind;
+  const _TypingBubble({required this.kind});
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1700))..repeat();
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(16)),
+        child: AnimatedBuilder(
+          animation: _a,
+          builder: (_, __) {
+            if (widget.kind == 'recording') {
+              return Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.mic, color: kAc, size: 20),
+                const SizedBox(width: 8),
+                for (var i = 0; i < 5; i++) Container(width: 3, height: 6 + 12 * (0.5 + 0.5 * math.sin(_a.value * 2 * math.pi + i * 1.1)), margin: const EdgeInsets.symmetric(horizontal: 1.5), decoration: BoxDecoration(color: kAc, borderRadius: BorderRadius.circular(2))),
+              ]);
+            }
+            const w = 54.0;
+            return SizedBox(
+              width: w,
+              height: 16,
+              child: ClipRect(
+                child: Stack(children: [
+                  for (var i = 0; i < 3; i++)
+                    Positioned(
+                      left: -10 + (w + 12) * Curves.easeInOutCubic.transform(((_a.value + i * 0.09) % 1.0)),
+                      top: 3,
+                      child: Container(width: 10, height: 10, decoration: BoxDecoration(color: i == 1 ? kAc : Th.cream, shape: BoxShape.circle)),
+                    ),
+                ]),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

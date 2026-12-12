@@ -172,7 +172,7 @@ class _MessengerPageState extends State<MessengerPage> {
           GestureDetector(
             onLongPress: () => _convMenu(n, ids[n]),
             onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n], count: (by[n] ?? []).length)));
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n], count: (by[n] ?? []).length, avatar: ss(_prof[n]?['avatar_path']))));
               _load();
             },
             child: Container(
