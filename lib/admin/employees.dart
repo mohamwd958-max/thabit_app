@@ -6,6 +6,7 @@ import 'ui.dart';
 import 'waves.dart';
 import 'profile.dart';
 import 'device_page.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 String _norm(String x) => x.toLowerCase().replaceAll(RegExp(r'[^a-z0-9؀-ۿ]'), '');
 
@@ -276,7 +277,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
   Widget _row(Map<String, dynamic> r) {
     final id = '${r['id']}', open = _open == id, nm = _name(r), t = _type(r['attendance_type']);
     final dot = t == 'full' ? const Color(0xFF22C55E) : (t == 'part' ? const Color(0xFFF97316) : kGbd);
-    Widget act(String l) => GestureDetector(onTap: l == 'Profile' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(row: r))) : (l == 'الجهاز' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => DevicePage(row: r))) : _soon), child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(l, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))));
+    Widget act(String l) => GestureDetector(onTap: l == 'Profile' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(row: r))) : (l == 'الجهاز' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => DevicePage(row: r))) : (l == 'View page' ? () => _viewPage(r) : _soon)), child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)), child: Text(l, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13))));
     return Column(children: [
       GestureDetector(
         onTap: () => setState(() {
@@ -306,6 +307,18 @@ class _EmployeesTabState extends State<EmployeesTab> {
           Wrap(spacing: 8, runSpacing: 8, children: [act('Profile'), act('الجهاز'), act('Timeline'), act('المنهج'), act('الوسائط'), act('View page')]),
         ]),
     ]);
+  }
+
+  /// Same as the website's "View page": a temporary read-only token opens the student's own page in the browser.
+  Future<void> _viewPage(Map r) async {
+    try {
+      final t = await Adm.rpc('admin_view_token', {'p_trainee': ss(r['id'])});
+      final base = kMockBase.replaceFirst('mock.html', 'home.html');
+      final u = '$base#vt=${Uri.encodeComponent(ss(t))}&vn=${Uri.encodeComponent(ss(r['trainee']))}&vi=${Uri.encodeComponent(ss(r['id']))}';
+      await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   @override

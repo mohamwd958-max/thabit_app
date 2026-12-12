@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.5.27+44
+version: 0.5.28+45
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
