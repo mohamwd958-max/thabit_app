@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'pay.dart';
 import 'ui.dart';
 
 class _S {
@@ -11,8 +13,15 @@ class _S {
 
 class _B {
   final String sid, period, status;
+  final num amount, billed;
+  _B(this.sid, this.period, this.status, this.amount, this.billed);
+}
+
+class _E {
+  final String sid, period, name, status;
   final num amount;
-  _B(this.sid, this.period, this.status, this.amount);
+  final bool hasBill;
+  _E(this.sid, this.period, this.name, this.amount, this.status, this.hasBill);
 }
 
 class _St {
@@ -34,7 +43,10 @@ class _OverallTabState extends State<OverallTab> {
   List<_S>? _s;
   List<_B> _b = [];
   Map<String, String> _names = {};
-  String _sel = 'all', _err = '';
+  Map<String, num> _sub = {};
+  Set<String> _act = {};
+  Timer? _tm;
+  String _sel = '', _err = '';
   final _now = DateTime.now();
 
   String get _cur => '${_now.year}-${_now.month.toString().padLeft(2, '0')}';
@@ -43,6 +55,13 @@ class _OverallTabState extends State<OverallTab> {
   void initState() {
     super.initState();
     _load();
+    _tm = Timer.periodic(const Duration(seconds: 15), (_) => _load(silent: true)); // live: edits made anywhere show up here
+  }
+
+  @override
+  void dispose() {
+    _tm?.cancel();
+    super.dispose();
   }
 
   num? _m(dynamic st, dynamic en, dynamic tot) {
@@ -62,13 +81,13 @@ class _OverallTabState extends State<OverallTab> {
     return m;
   }
 
-  Future<void> _load() async {
-    setState(() => _err = '');
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _err = '');
     try {
       final r = await Future.wait([
         Adm.get('daily_supply?select=trainee_id,supply_date,start_time,end_time,total_minutes&order=supply_date.asc&limit=20000'),
         Adm.get('bills?select=trainee_id,period,amount,status,paid_amount&limit=20000'),
-        Adm.get('basic_info?select=id,trainee&limit=2000'),
+        Adm.get('basic_info?select=id,trainee,subscription,status_as_of_today&limit=2000'),
       ]);
       final s = <_S>[];
       for (final x in (r[0] as List)) {
@@ -76,24 +95,28 @@ class _OverallTabState extends State<OverallTab> {
         if (m == null || m < 5 || m > 600) continue;
         s.add(_S('${x['trainee_id']}', '${x['supply_date']}'.substring(0, 7), m));
       }
-      final b = [for (final x in (r[1] as List)) _B('${x['trainee_id']}', ss(x['period']), ss(x['status']), nn(x['paid_amount']) > 0 ? nn(x['paid_amount']) : nn(x['amount']))];
+      final b = [for (final x in (r[1] as List)) _B('${x['trainee_id']}', ss(x['period']), ss(x['status']), nn(x['paid_amount']) > 0 ? nn(x['paid_amount']) : nn(x['amount']), nn(x['amount']))];
       final nm = {for (final x in (r[2] as List)) '${x['id']}': ss(x['trainee']).isEmpty ? '?' : ss(x['trainee'])};
       if (!mounted) return;
       setState(() {
         _s = s;
         _b = b;
         _names = nm;
-        final ms = _months();
-        final last = ms.where((m) => m.compareTo(_cur) < 0).toList();
-        _sel = (_now.day <= 5 && last.isNotEmpty) ? 'm:${last.first}' : 'all';
+        _sub = {for (final x in (r[2] as List)) '${x['id']}': nn(x['subscription'])};
+        _act = {for (final x in (r[2] as List)) if (RegExp(r'^active', caseSensitive: false).hasMatch(ss(x['status_as_of_today']).trim()) && ss(x['trainee']).toLowerCase().trim() != 'thabit mock') '${x['id']}'};
+        if (_sel.isEmpty) {
+          final ms = _months();
+          final last = ms.where((m) => m.compareTo(_cur) < 0).toList();
+          _sel = (_now.day <= 5 && last.isNotEmpty) ? 'm:${last.first}' : 'm:$_cur';
+        }
       });
     } catch (e) {
-      if (mounted) setState(() => _err = '$e');
+      if (mounted && !silent) setState(() => _err = '$e');
     }
   }
 
   List<String> _months() {
-    final set = <String>{..._s!.map((e) => e.month), ..._b.map((e) => e.period).where((e) => RegExp(r'^\d{4}-\d{2}$').hasMatch(e))};
+    final set = <String>{_cur, ..._s!.map((e) => e.month), ..._b.map((e) => e.period).where((e) => RegExp(r'^\d{4}-\d{2}$').hasMatch(e))};
     return set.toList()..sort((a, b) => b.compareTo(a));
   }
 
@@ -107,7 +130,8 @@ class _OverallTabState extends State<OverallTab> {
   String _hm(num mins) => '${mins ~/ 60}:${(mins.round() % 60).toString().padLeft(2, '0')}';
   String _h(num mins) => '${f1(mins / 60)} ساعة';
 
-  Widget _chip(String label, String id, {bool locked = false}) {
+  Widget _chip(String label, String id) {
+    const locked = false;
     final on = _sel == id;
     return GestureDetector(
       onTap: () {
@@ -172,11 +196,11 @@ class _OverallTabState extends State<OverallTab> {
       title = 'لحد دلوقتي (Overall)';
     } else if (_sel.startsWith('y:')) {
       final y = _sel.substring(2);
-      P = all.where((m) => m.startsWith(y) && m.compareTo(_cur) < 0).toList();
-      title = 'سنة $y (الشهور اللي خلصت بس)';
+      P = all.where((m) => m.startsWith(y)).toList();
+      title = 'سنة $y (لحد دلوقتي)';
     } else {
       P = [_sel.substring(2)];
-      title = _mname(P.first);
+      title = P.first == _cur ? '${_mname(P.first)} — لحد دلوقتي' : _mname(P.first);
     }
     if (P.isEmpty) return const ACard(children: [Hint('مفيش شهور خلصت لسه.')]);
     final inP = P.toSet();
@@ -215,31 +239,44 @@ class _OverallTabState extends State<OverallTab> {
     final O = out.values.toList()..sort((a, b) => b.mins.compareTo(a.mins));
     final totalMins = I.fold<num>(0, (a, x) => a + x.mins);
 
+    int dm(String m) => m == _cur ? _now.day : _daysIn(m);
     int days;
     if (_sel == 'all') {
       final firstM = all.last;
       days = DateTime.now().difference(DateTime(int.parse(firstM.substring(0, 4)), int.parse(firstM.substring(5)), 1)).inDays + 1;
     } else {
-      days = P.fold<int>(0, (a, m) => a + _daysIn(m));
+      days = P.fold<int>(0, (a, m) => a + dm(m));
     }
-    final weeks = days / 7;
-    final weekly = totalMins / weeks;
+    final weeks = days / 7, nMonths = P.length;
+    final weekly = totalMins / weeks, daily = totalMins / days;
     final rateH = totalMins > 0 && money > 0 ? money / (totalMins / 60) : 0;
+    final single = P.length == 1 && P.first == _cur;
+    final projected = single ? totalMins / _now.day * _daysIn(_cur) : null;
+    final exp = _expected(P);
+    final expTotal = exp.where((x) => x.status != 'waived').fold<num>(0, (a, x) => a + x.amount);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ACard(title: title, children: [
         Row(children: [
-          _stat('إجمالي الساعات', _h(totalMins), sub: 'من ${I.length} طالب ▾', onTap: () => _list('ساعات كل طالب · $title', I, money: hasBills)),
-          _stat('ساعات الأسبوع', _h(weekly), sub: 'متوسط ${f1(weeks)} أسبوع'),
+          _stat('اللي اتقبض', egp(money), sub: 'لحظي · بيتحدّث لوحده'),
+          _stat('المفروض أقبض', egp(expTotal), sub: '${exp.where((x) => x.status != 'waived').length} طالب ▾', onTap: () => _expectedSheet(title, P)),
         ]),
-        if (hasBills) ...[
+        Row(children: [
+          _stat('إجمالي الساعات', _h(totalMins), sub: 'من ${I.length} طالب ▾', onTap: () => _list('ساعات كل طالب · $title', I, money: hasBills)),
+          _stat('ساعات اليوم', _h(daily), sub: 'متوسط $days يوم'),
+        ]),
+        Row(children: [
+          _stat('ساعات الأسبوع', _h(weekly), sub: 'متوسط ${f1(weeks)} أسبوع'),
+          _stat(single ? 'ساعات الشهر' : 'متوسط الشهر', _h(single ? totalMins : totalMins / nMonths), sub: single ? 'المتوقع لآخره ${_h(projected!)}' : '$nMonths شهر'),
+        ]),
+        if (hasBills)
           Row(children: [
-            _stat('اللي اتقبض', egp(money)),
-            _stat('الساعة', rateH > 0 ? egp(rateH) : '—', sub: rateH > 0 ? 'الدقيقة ${f1(rateH / 60)} ج' : null),
-          ]),
-        ] else
-          const Hint('بيانات الدفع للفترة دي مش موجودة، فالفلوس وسعر الساعة مش معروضين.'),
-        if (!hasBills) const Hint('الساعات فوق لكل اللي حضروا في الفترة دي.'),
+            _stat('سعر الساعة', rateH > 0 ? egp(rateH) : '—'),
+            _stat('سعر الدقيقة', rateH > 0 ? egp(rateH / 60) : '—'),
+            _stat('الشهر', egp(money / nMonths), sub: 'متوسط'),
+          ])
+        else
+          const Hint('مفيش مدفوعات متسجلة للفترة دي، فالفلوس وسعر الساعة والدقيقة مش معروضين.'),
       ]),
       if (O.isNotEmpty && hasBills)
         ACard(title: 'برّه الحسبة', children: [
@@ -253,10 +290,100 @@ class _OverallTabState extends State<OverallTab> {
     ]);
   }
 
+  /// What we expect to collect: every bill that is not waived, plus (for the current month) active students with no bill yet.
+  List<_E> _expected(List<String> P) {
+    final out = <_E>[];
+    final have = <String>{};
+    for (final b in _b.where((x) => P.contains(x.period))) {
+      have.add('${b.sid}|${b.period}');
+      out.add(_E(b.sid, b.period, _names[b.sid] ?? '?', b.status == 'paid' ? b.amount : b.billed, b.status, true));
+    }
+    if (P.contains(_cur)) {
+      for (final id in _act) {
+        if (!have.contains('$id|$_cur') && (_sub[id] ?? 0) > 0) out.add(_E(id, _cur, _names[id] ?? '?', _sub[id]!, 'nobill', false));
+      }
+    }
+    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return out;
+  }
+
+  String _stLabel(String s) => const {'paid': 'دفع ✓', 'open': 'لسه', 'receipt_sent': 'بعت إيصال', 'deferred': 'مؤجل', 'waived': 'مش بيدفع', 'nobill': 'من غير فاتورة'}[s] ?? s;
+
+  void _expectedSheet(String title, List<String> P) {
+    final L = _expected(P);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xF01A1A1E),
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .8),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(18), children: [
+            Text('المفروض أقبض · $title', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+            const Hint('دوس على أي طالب: لو مش المفروض يدفع اختار "مش بيدفع"، ولو دفع اختار "دفع" وهيتبعتله شكر. التعديل بيظهر في Overall فورًا.'),
+            for (final x in L)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () { Navigator.pop(c); _fix(x, title, P); },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  child: Row(children: [
+                    Expanded(child: Text('${x.name}${P.length > 1 ? ' · ${x.period}' : ''}', style: TextStyle(color: x.status == 'waived' ? kInk2 : Th.cream, fontWeight: FontWeight.w700, decoration: x.status == 'waived' ? TextDecoration.lineThrough : null))),
+                    Text(x.status == 'waived' ? '' : egp(x.amount), style: const TextStyle(color: Th.cream)),
+                    const SizedBox(width: 10),
+                    Text(_stLabel(x.status), style: TextStyle(color: x.status == 'paid' ? kAc : kInk2, fontSize: 12)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _fix(_E x, String title, List<String> P) async {
+    final c = TextEditingController(text: x.amount > 0 ? '${x.amount.round()}' : '');
+    final a = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1B1F),
+        title: Text('${x.name} · ${x.period}', style: const TextStyle(color: Th.cream, fontSize: 15)),
+        content: TextField(controller: c, keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'المبلغ (جنيه)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, 'waive'), child: const Text('مش بيدفع', style: TextStyle(color: Color(0xFFF87171)))),
+          TextButton(onPressed: () => Navigator.pop(d, 'amt'), child: const Text('تعديل المبلغ')),
+          TextButton(onPressed: () => Navigator.pop(d, 'pay'), child: const Text('دفع ✓')),
+        ],
+      ),
+    );
+    if (a == null) return _expectedSheet(title, P);
+    final v = num.tryParse(c.text.trim());
+    try {
+      if (a == 'waive') {
+        await PayOps.waive(x.sid, x.period);
+      } else if (v == null || v <= 0) {
+        _toast('اكتب مبلغ صحيح.');
+      } else if (a == 'amt') {
+        await PayOps.setAmount(x.sid, x.period, v);
+      } else {
+        final n = await PayOps.markPaid(x.sid, x.period, v);
+        _toast('اتسجّل الدفع ✓ $n');
+      }
+      await _load(silent: true);
+    } catch (e) {
+      _toast('$e');
+    }
+    if (mounted) _expectedSheet(title, P);
+  }
+
+  void _toast(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_err.isNotEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('❌ $_err', style: const TextStyle(color: Th.cream))));
-    if (_s == null) return const Center(child: CircularProgressIndicator(color: kAc));
+    if (_s == null || _sel.isEmpty) return const Center(child: CircularProgressIndicator(color: kAc));
     final ms = _months();
     final years = ms.map((m) => m.substring(0, 4)).toSet().toList()..sort((a, b) => b.compareTo(a));
     return RefreshIndicator(
@@ -271,7 +398,7 @@ class _OverallTabState extends State<OverallTab> {
             child: ListView(scrollDirection: Axis.horizontal, children: [
               _chip('Overall', 'all'),
               for (final y in years) Padding(padding: const EdgeInsets.only(left: 8), child: _chip('سنة $y', 'y:$y')),
-              for (final m in ms) Padding(padding: const EdgeInsets.only(left: 8), child: _chip(_mname(m), 'm:$m', locked: m.compareTo(_cur) >= 0)),
+              for (final m in ms) Padding(padding: const EdgeInsets.only(left: 8), child: _chip(m == _cur ? '${_mname(m)} • الآن' : _mname(m), 'm:$m')),
             ]),
           ),
         ),

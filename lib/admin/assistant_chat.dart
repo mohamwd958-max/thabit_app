@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'pay.dart';
 import 'ui.dart';
 
 const _months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -373,22 +374,8 @@ class _AsstPageState extends State<AsstPage> {
 
   /// Same effect as "confirm payment" in Monthly obligations, plus a thank-you notification to the student.
   Future<void> _recordPay(String sid, String p, num amt, List<String> q) async {
-    final b = await _bill(sid, p);
-    final now = DateTime.now().toUtc().toIso8601String(), today = Asst.ymd(DateTime.now());
-    if (b == null) {
-      await Adm.post('bills', {'trainee_id': sid, 'period': p, 'base': amt, 'discount': 0, 'amount': amt, 'issued_on': today, 'due_on': today, 'status': 'paid', 'paid_amount': amt, 'paid_at': now});
-    } else {
-      await Adm.patch('bills?id=eq.${b['id']}', {'status': 'paid', 'paid_at': now, 'paid_amount': amt, if ((num.tryParse(ss(b['amount'])) ?? 0) <= 0) 'amount': amt});
-    }
-    try { await Adm.patch('basic_info?id=eq.$sid', {'paid_month': p, 'paid_amount': amt, 'paid_at': now}); } catch (_) {}
-    var thanks = '';
-    try {
-      await Adm.rpc('admin_notify_paid', {'p_trainee': sid, 'p_amount': amt, 'p_period': p});
-      thanks = ' وبعتّله إشعار شكر';
-    } catch (_) {
-      thanks = ' (ومقدرتش أبعت الإشعار)';
-    }
-    await Asst.say('سجّلت الدفع ✓ (${_n(amt)} جنيه)$thanks');
+    final note = await PayOps.markPaid(sid, p, amt);
+    await Asst.say('سجّلت الدفع ✓ (${_n(amt)} جنيه) $note');
     return _next(p, q);
   }
 
