@@ -30,8 +30,7 @@ class IslandCurtain extends StatelessWidget {
             child: const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF000000), Color(0xF2000000), Color(0x00000000)], stops: [0, .72, 1]))),
           ),
         ),
-      ),
-    );
+      );
 }
 
 /// Frosted glass capsule: a soft green light drifts randomly behind it, no border, no dots.
