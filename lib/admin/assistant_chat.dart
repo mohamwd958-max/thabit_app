@@ -64,7 +64,24 @@ class Asst {
     }
   }
 
+  static String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Week being reviewed (Monday-based): Thu..Sun → this week, Mon..Wed → last week.
+  static DateTime reviewWeek() {
+    final n = DateTime.now(), mon = DateTime(n.year, n.month, n.day - (n.weekday - 1));
+    return n.weekday >= 4 ? mon : DateTime(mon.year, mon.month, mon.day - 7);
+  }
+
+  static Future<void> ensureWeekly() async {
+    if (DateTime.now().weekday < 4) return;
+    final w = ymd(reviewWeek());
+    final ex = await Adm.get('asst_msgs?kind=eq.week_check&ctx->>week=eq.$w&select=id&limit=1') as List;
+    if (ex.isNotEmpty) return;
+    await say('آخر الأسبوع 🗓 — نراجع الخطط.\nأولًا: هل كل طالب وصل للي كنتوا عايزينه الأسبوع ده؟ وبعدها نحط خطة الأسبوع الجاي.', kind: 'week_check', ctx: {'week': w}, options: [_o('نراجع الأسبوع ده', 'wk_out_list'), _o('خطط الأسبوع الجاي', 'wk_plan_list')]);
+  }
+
   static Future<void> ensureMonthly() async {
+    try { await ensureWeekly(); } catch (_) {}
     final n = DateTime.now();
     if (n.day < 7) return;
     final p = _perNow();
@@ -143,6 +160,12 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اتحفظت الملاحظة ✓');
         return _ask(ss(ctx['sid']), ss(ctx['p']), (ctx['q'] as List?)?.map((e) => '$e').toList() ?? []);
       }
+      if (ctx['await'] == 'plan') return _savePlan(ss(ctx['sid']), t);
+      if (ctx['await'] == 'wnote') {
+        await Adm.patch('weekly_plans?id=eq.${ctx['pid']}', {'outcome_note': t});
+        await Asst.say('اتحفظت الملاحظة ✓');
+        return _act('wk_out_list', {});
+      }
       return _search(t);
     });
   }
@@ -201,6 +224,56 @@ class _AsstPageState extends State<AsstPage> {
     final sid = ss(d['sid']);
     final q = (d['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
     switch (a) {
+      case 'wk_out_list':
+        final cur = Asst.ymd(Asst.reviewWeek());
+        final r = await Adm.get('weekly_plans?week_start=eq.$cur&outcome=is.null&select=id,trainee_id,items&limit=200') as List;
+        final act = {for (final x in (await Asst.snap(_perNow()))['all'] as List) ss(x['id']): ss(x['trainee'])};
+        final rows = r.where((x) => act.containsKey(ss((x as Map)['trainee_id'])) && (x['items'] as List).isNotEmpty).toList();
+        if (rows.isEmpty) {
+          await Asst.say('مراجعة الأسبوع خلصت ✓', options: [_o('خطط الأسبوع الجاي', 'wk_plan_list'), _o('خلاص', 'menu')]);
+          return;
+        }
+        await Asst.say('مين نراجع هل وصل للي كان عايزه الأسبوع ده؟ (${rows.length} متبقي)', options: [for (final x in rows) _o(act[ss((x as Map)['trainee_id'])]!, 'wk_out', {'pid': x['id'], 'sid': ss(x['trainee_id'])}), _o('كمّل لخطط الأسبوع الجاي', 'wk_plan_list')]);
+        return;
+      case 'wk_out':
+        final pr = (await Adm.get('weekly_plans?id=eq.${d['pid']}&select=*&limit=1') as List).first as Map;
+        final its = (pr['items'] as List).map((e) => '• ${ss((e as Map)['t'])}').join('\n');
+        final st = await _student(sid);
+        await Asst.say('${ss(st?['trainee'])} — خطة الأسبوع:\n$its\n\nوصل للي كنتوا عايزينه؟', options: [_o('وصل ✓', 'wk_set', {...d, 'v': 'reached'}), _o('وصل جزئي', 'wk_set', {...d, 'v': 'partial'}), _o('ما وصلش', 'wk_set', {...d, 'v': 'no'}), _o('أكتب ملاحظة', 'wk_note', d), _o('رجوع للقايمة', 'wk_out_list')]);
+        return;
+      case 'wk_set':
+        await Adm.patch('weekly_plans?id=eq.${d['pid']}', {'outcome': ss(d['v'])});
+        await Asst.say('اتسجّل ✓');
+        return _act('wk_out_list', {});
+      case 'wk_note':
+        await Asst.say('اكتب ملاحظتك عن الأسبوع ده وهحفظها مع الخطة.', ctx: {'await': 'wnote', 'pid': d['pid']}, options: [_o('رجوع', 'wk_out', d)]);
+        return;
+      case 'wk_plan_list':
+        final nxt = Asst.reviewWeek().add(const Duration(days: 7));
+        final have = {for (final x in (await Adm.get('weekly_plans?week_start=eq.${Asst.ymd(nxt)}&select=trainee_id&limit=500') as List)) ss((x as Map)['trainee_id'])};
+        final need = [for (final x in (await Asst.snap(_perNow()))['all'] as List) if (!have.contains(ss(x['id']))) x];
+        if (need.isEmpty) {
+          await Asst.say('كل الطلبة ليهم خطة الأسبوع الجاي ✓', options: [_o('تفاصيل طالب', 'details'), _o('خلاص', 'menu')]);
+          return;
+        }
+        await Asst.say('إيه خطتك للأسبوع الجاي (${Asst.ymd(nxt)})؟ مين اللي نحط له خطة؟ (${need.length} متبقي)', options: [for (final x in need) _o(ss(x['trainee']), 'wk_plan', {'sid': ss(x['id'])}), _o('خلاص كفاية', 'menu')]);
+        return;
+      case 'wk_plan':
+        final st = await _student(sid);
+        final last = await Adm.get('weekly_plans?trainee_id=eq.$sid&order=week_start.desc&limit=1&select=items') as List;
+        await Asst.say('اكتب خطة ${ss(st?['trainee'])} للأسبوع الجاي — كل بند في سطر (بند لكل يوم لو عايز يتوزّع على الأيام).', ctx: {'await': 'plan', 'sid': sid}, options: [
+          if (last.isNotEmpty && (last.first['items'] as List).isNotEmpty) _o('نفس خطة الأسبوع اللي فات', 'wk_copy', d),
+          _o('مفيش خطة (إجازة/وقف)', 'wk_none', d),
+          _o('رجوع للقايمة', 'wk_plan_list'),
+        ]);
+        return;
+      case 'wk_copy':
+        final last = await Adm.get('weekly_plans?trainee_id=eq.$sid&order=week_start.desc&limit=1&select=items') as List;
+        return _savePlan(sid, (last.first['items'] as List).map((e) => ss((e as Map)['t'])).join('\n'));
+      case 'wk_none':
+        await Adm.postRet('weekly_plans', {'trainee_id': sid, 'week_start': Asst.ymd(Asst.reviewWeek().add(const Duration(days: 7))), 'items': []});
+        await Asst.say('اتسجّل إن مفيش خطة الأسبوع ده ✓');
+        return _act('wk_plan_list', {});
       case 'menu':
         await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details')]);
         return;
@@ -288,6 +361,20 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('${ss(s['trainee'])}\n\n${parts.join('\n\n')}', options: [_o('تفاصيل تانية للطالب ده', 'stu', d), _o('غيّر الستاتس', 'st', d), _o('طالب تاني', 'details'), _o('القايمة', 'menu')]);
         return;
     }
+  }
+
+  Future<void> _savePlan(String sid, String text) async {
+    final lines = text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final nxt = Asst.ymd(Asst.reviewWeek().add(const Duration(days: 7)));
+    final items = [for (var i = 0; i < lines.length; i++) {'t': lines[i], 'n': i + 1}];
+    await Adm.postRet('weekly_plans', {'trainee_id': sid, 'week_start': nxt, 'items': items});
+    // keep a copy next to the compass data so the compass can read it once its display is ready
+    final st = await _student(sid);
+    final path = st?['path'] is Map ? Map<String, dynamic>.from(st!['path'] as Map) : <String, dynamic>{};
+    path['week'] = {'start': nxt, 'items': items};
+    await Adm.patch('basic_info?id=eq.$sid', {'path': path});
+    await Asst.say('اتضافت خطة ${ss(st?['trainee'])} (${lines.length} بند) ✓\n${lines.map((e) => '• $e').join('\n')}');
+    return _act('wk_plan_list', {});
   }
 
   Future<String> _fin(Map s) async {
