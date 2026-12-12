@@ -99,6 +99,7 @@ class AsstPage extends StatefulWidget {
 class _AsstPageState extends State<AsstPage> {
   List<Map<String, dynamic>> _m = [];
   bool _busy = false, _loading = true;
+  final Set<String> _open = {};
   final _t = TextEditingController();
 
   @override
@@ -166,6 +167,15 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اتحفظت الملاحظة ✓');
         return _act('wk_out_list', {});
       }
+      if (ctx['await'] == 'amt') {
+        final v = num.tryParse(t.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''));
+        final qq = (ctx['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
+        if (v == null || v <= 0) {
+          await Asst.say('اكتب المبلغ أرقام بس (مثلًا 1500).', ctx: ctx, options: [_o('رجوع', 'ask', {'sid': ctx['sid'], 'p': ctx['p'], 'q': qq})]);
+          return;
+        }
+        return _recordPay(ss(ctx['sid']), ss(ctx['p']), v, qq);
+      }
       return _search(t);
     });
   }
@@ -202,6 +212,7 @@ class _AsstPageState extends State<AsstPage> {
     final d = {'sid': sid, 'p': p, 'q': q};
     await Asst.say(body, kind: 'review', ctx: {'period': p}, options: [
       _o('دفع ✓', 'pay', d),
+      _o('دفع مبلغ تاني', 'payx', d),
       _o('مش المفروض يدفع', 'nopay', d),
       if (b != null) _o('مؤجل', 'defer', d),
       _o('لسه عليه يدفع', 'still', d),
@@ -303,20 +314,12 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('تمام، لسه عليه ✓');
         return _next(p, q);
       case 'pay':
-        var b = await _bill(sid, p);
-        if (b == null) {
-          await Adm.rpc('admin_bill_make', {'p_trainee': sid});
-          b = await _bill(sid, p);
-        }
-        if (b == null || (num.tryParse(ss(b['amount'])) ?? 0) <= 0) {
-          await Asst.say('مقدرتش أسجّل الدفع لوحدي (مفيش فاتورة بمبلغ). سجّله من Monthly obligations.');
-        } else {
-          final now = DateTime.now().toUtc().toIso8601String();
-          await Adm.patch('bills?id=eq.${b['id']}', {'status': 'paid', 'paid_at': now, 'paid_amount': b['amount']});
-          try { await Adm.patch('basic_info?id=eq.$sid', {'paid_month': p, 'paid_amount': b['amount'], 'paid_at': now}); } catch (_) {}
-          await Asst.say('سجّلت الدفع ✓ (${_n(b['amount'])} جنيه)');
-        }
-        return _next(p, q);
+        final b = await _bill(sid, p);
+        final amt = num.tryParse(ss(b?['amount'])) ?? 0;
+        if (b != null && amt > 0) return _recordPay(sid, p, amt, q);
+        return _askAmount(sid, p, q);
+      case 'payx':
+        return _askAmount(sid, p, q);
       case 'nopay':
         final b = await _bill(sid, p);
         await Adm.rpc('admin_bill_waive', {'p_bill': b?['id'], 'p_trainee': b == null ? sid : null});
@@ -363,6 +366,32 @@ class _AsstPageState extends State<AsstPage> {
     }
   }
 
+  Future<void> _askAmount(String sid, String p, List<String> q) async {
+    final st = await _student(sid);
+    await Asst.say('دفع ${ss(st?['trainee'])} كام جنيه عن ${_perName(p)}؟ اكتب المبلغ وهعمله فاتورة مدفوعة وأبعتله شكر.', ctx: {'await': 'amt', 'sid': sid, 'p': p, 'q': q}, options: [_o('رجوع', 'ask', {'sid': sid, 'p': p, 'q': q})]);
+  }
+
+  /// Same effect as "confirm payment" in Monthly obligations, plus a thank-you notification to the student.
+  Future<void> _recordPay(String sid, String p, num amt, List<String> q) async {
+    final b = await _bill(sid, p);
+    final now = DateTime.now().toUtc().toIso8601String(), today = Asst.ymd(DateTime.now());
+    if (b == null) {
+      await Adm.post('bills', {'trainee_id': sid, 'period': p, 'base': amt, 'discount': 0, 'amount': amt, 'issued_on': today, 'due_on': today, 'status': 'paid', 'paid_amount': amt, 'paid_at': now});
+    } else {
+      await Adm.patch('bills?id=eq.${b['id']}', {'status': 'paid', 'paid_at': now, 'paid_amount': amt, if ((num.tryParse(ss(b['amount'])) ?? 0) <= 0) 'amount': amt});
+    }
+    try { await Adm.patch('basic_info?id=eq.$sid', {'paid_month': p, 'paid_amount': amt, 'paid_at': now}); } catch (_) {}
+    var thanks = '';
+    try {
+      await Adm.rpc('admin_notify_paid', {'p_trainee': sid, 'p_amount': amt, 'p_period': p});
+      thanks = ' وبعتّله إشعار شكر';
+    } catch (_) {
+      thanks = ' (ومقدرتش أبعت الإشعار)';
+    }
+    await Asst.say('سجّلت الدفع ✓ (${_n(amt)} جنيه)$thanks');
+    return _next(p, q);
+  }
+
   Future<void> _savePlan(String sid, String text) async {
     final lines = text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final nxt = Asst.ymd(Asst.reviewWeek().add(const Duration(days: 7)));
@@ -404,6 +433,45 @@ class _AsstPageState extends State<AsstPage> {
   }
 
   // ---------- UI ----------
+  String _dayKey(dynamic v) {
+    final d = DateTime.tryParse(ss(v))?.toLocal() ?? DateTime.now();
+    return Asst.ymd(d);
+  }
+
+  /// One session per day: today is open, older days fold into a header you can tap.
+  List<Widget> _sessions() {
+    final today = Asst.ymd(DateTime.now()), out = <Widget>[];
+    final days = <String>[];
+    final by = <String, List<Map<String, dynamic>>>{};
+    for (final m in _m) {
+      final k = _dayKey(m['created_at']);
+      if (!by.containsKey(k)) days.add(k);
+      by.putIfAbsent(k, () => []).add(m);
+    }
+    final lastId = _m.first['id'];
+    for (final k in days) {
+      final open = k == today || _open.contains(k), ms = by[k]!;
+      if (open) {
+        for (final m in ms) {
+          out.add(_bubble(m, m['id'] == lastId));
+        }
+      }
+      out.add(GestureDetector(
+        onTap: k == today ? null : () => setState(() => open ? _open.remove(k) : _open.add(k)),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: kGbd)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(k == today ? 'النهارده — جلسة اليوم' : 'جلسة $k (${ms.length})', style: const TextStyle(color: kInk2, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            if (k != today) Icon(open ? Icons.expand_less : Icons.expand_more, color: kInk2, size: 18),
+          ]),
+        ),
+      ));
+    }
+    return out;
+  }
+
   Widget _bubble(Map<String, dynamic> m, bool latest) {
     final me = ss(m['role']) == 'me';
     final opts = (m['options'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
@@ -434,14 +502,14 @@ class _AsstPageState extends State<AsstPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المساعد', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)), actions: [IconButton(onPressed: _busy ? null : () => _run(() => _act('menu', {})), icon: const Icon(Icons.apps))]),
+      appBar: AppBar(title: const Text('المساعد', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)), actions: [IconButton(onPressed: _busy ? null : () => _run(() => _act('menu', {})), icon: const _Dots5())]),
       body: Column(children: [
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _m.isEmpty
                   ? Center(child: TextButton(onPressed: () => _run(() => _act('menu', {})), child: const Text('ابدأ')))
-                  : ListView.builder(reverse: true, padding: const EdgeInsets.all(12), itemCount: _m.length, itemBuilder: (_, i) => _bubble(_m[i], i == 0)),
+                  : ListView(reverse: true, padding: const EdgeInsets.all(12), children: _sessions()),
         ),
         if (_busy) const LinearProgressIndicator(minHeight: 2),
         SafeArea(
@@ -455,6 +523,26 @@ class _AsstPageState extends State<AsstPage> {
             ]),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// Five dots (not nine): tap = "what do you want to do?"
+class _Dots5 extends StatelessWidget {
+  const _Dots5();
+  @override
+  Widget build(BuildContext context) {
+    Widget d() => Container(width: 5.5, height: 5.5, decoration: const BoxDecoration(color: Th.cream, shape: BoxShape.circle));
+    return SizedBox(
+      width: 24,
+      height: 24,
+      child: Stack(children: [
+        Positioned(left: 1, top: 1, child: d()),
+        Positioned(right: 1, top: 1, child: d()),
+        Positioned(left: 9.25, top: 9.25, child: d()),
+        Positioned(left: 1, bottom: 1, child: d()),
+        Positioned(right: 1, bottom: 1, child: d()),
       ]),
     );
   }

@@ -99,7 +99,10 @@ class _ObligationsTabState extends State<ObligationsTab> {
       try {
         await Adm.patch('basic_info?id=eq.${r['trainee_id']}', {'paid_month': r['period'], 'paid_amount': amt, 'paid_at': now});
       } catch (_) {}
-      return 'اتسجّل الدفع ✓';
+      try {
+        await Adm.rpc('admin_notify_paid', {'p_trainee': r['trainee_id'], 'p_amount': amt, 'p_period': r['period']});
+      } catch (_) {}
+      return 'اتسجّل الدفع ✓ وبعتنا إشعار شكر للطالب';
     });
   }
 

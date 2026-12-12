@@ -364,6 +364,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
               o['me'] = true;
             } else if (k == 'react') {
               o[x['side'] == 'trainer' ? 'rr' : 'rt'] = ss(x['emoji']);
+              o[x['side'] == 'trainer' ? 'rr_at' : 'rt_at'] = ss(x['at']);
             } else if (k == 'edit') {
               o['ed'] = ss(x['body']);
             }
@@ -760,19 +761,32 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
 
   void _react(Map<String, dynamic> m) {
     if ('${m['id']}'.startsWith('t')) return;
-    final cur = ss(_mk['${m['id']}']?['rr']);
+    final cur = ss(_mk['${m['id']}']?['rr']), mk = _mk['${m['id']}'] ?? {};
+    String when(dynamic v) {
+      final d = DateTime.tryParse(ss(v))?.toLocal();
+      return d == null ? '' : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} · ${d.day}/${d.month}';
+    }
+    final info = <Widget>[
+      if (ss(mk['rr']).isNotEmpty)
+        ListTile(dense: true, leading: Emo(ss(mk['rr']), size: 24), title: const Text('أنت', style: TextStyle(color: Th.cream)), subtitle: Text(when(mk['rr_at']), style: const TextStyle(color: kInk2)), trailing: const Text('اضغط لمسحها', style: TextStyle(color: Color(0xFFF87171), fontSize: 12)), onTap: () { Navigator.pop(context); _mark(m, 'unreact', null); }),
+      if (ss(mk['rt']).isNotEmpty) ListTile(dense: true, leading: Emo(ss(mk['rt']), size: 24), title: Text(widget.name, style: const TextStyle(color: Th.cream)), subtitle: Text(when(mk['rt_at']), style: const TextStyle(color: kInk2))),
+    ];
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xF01A1A1E),
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(18),
-          child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ...info,
+            if (info.isNotEmpty) const Divider(color: kGbd),
+            Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
             for (final e in _emo.keys)
               GestureDetector(
                 onTap: () { Navigator.pop(c); _mark(m, cur == e ? 'unreact' : 'react', cur == e ? null : e); },
                 child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(shape: BoxShape.circle, color: cur == e ? kAc.withOpacity(.25) : const Color(0x14FFFFFF)), child: Emo(e, size: 30)),
               ),
+          ]),
           ]),
         ),
       ),
