@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'curriculum.dart';
 import 'ui.dart';
 
 const _doms = [['general','حياة عامة · General life'],['home_family','البيت والعيلة'],['cafes','كافيهات ومطاعم'],['retail','محلات وتسوق'],['accounting','محاسبة'],['business','شركات · Business'],['marketing','Marketing'],['customer_service','Call center وخدمة عملاء'],['engineering','هندسة · Engineering'],['tech','IT / Tech'],['medical','طب · Medical'],['travel','سفر وفنادق'],['education','تعليم وتدريس'],['hr_recruiting','موارد بشرية وتوظيف'],['training','تدريب وتنمية'],['physics','فيزياء'],['chemistry','كيمياء'],['aviation','طيران ومضيفين']];
@@ -364,7 +365,7 @@ class _ProfilePageState extends State<ProfilePage> {
     Widget body;
     switch (_tab) {
       case 'gen': body = _general(); break;
-      case 'cur': body = Column(children: [_flowCard(), _dandana()]); break;
+      case 'cur': body = CurSwitch(row: widget.row, old: Column(children: [_flowCard(), _dandana()])); break;
       case 'stat': body = _stat(); break;
       case 'spec': body = Column(children: [_spec(), _flowCard()]); break;
       default:
