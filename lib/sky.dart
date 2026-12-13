@@ -26,7 +26,7 @@ class _SkyState extends State<Sky> with SingleTickerProviderStateMixin {
     for (var i = 0; i < 400; i++) {
       final dirX = r.nextBool() ? 1.0 : -1.0;
       final up = r.nextDouble() < 0.15; // mostly falls toward the horizon, sometimes climbs out of the top
-      _meteors.add(_Meteor(at, 3.6 + r.nextDouble() * 0.8, r.nextDouble(), r.nextDouble(), Offset(dirX, up ? -1 : 1)));
+      _meteors.add(_Meteor(at, 9 + r.nextDouble() * 3, r.nextDouble(), r.nextDouble() * 0.45, Offset(dirX, up ? -1 : 1)));
       at += 22 + r.nextDouble() * 16;
     }
     _tk = createTicker((d) => _t.value = d.inMicroseconds / 1e6)..start();
@@ -83,20 +83,20 @@ class _SkyPainter extends CustomPainter {
       final p = lt / m.dur;
       // the picture's horizon line (BoxFit.cover, top aligned): a falling meteor ends behind the land
       final horizon = 0.5994 * max(size.height, size.width * 1.25);
-      final start = Offset(size.width * (0.12 + 0.76 * m.x), size.height * (0.04 + 0.22 * m.y));
+      final start = Offset(size.width * (0.12 + 0.76 * m.x), size.height * (0.02 + 0.2 * m.y));
       final reach = size.width * (0.35 + 0.3 * m.y);
       final end = Offset(start.dx + m.dir.dx * reach, m.dir.dy > 0 ? horizon + 70 : -80);
       final dirv = (end - start) / (end - start).distance;
       final head = start + (end - start) * p;
       final env = (p / 0.06).clamp(0.0, 1.0);
-      final tail = head - dirv * 64;
+      final tail = head - dirv * 150;
       final nrm = Offset(-dirv.dy, dirv.dx);
       final path = Path()
-        ..moveTo(head.dx + nrm.dx * 1.5, head.dy + nrm.dy * 1.5)
+        ..moveTo(head.dx + nrm.dx * 0.7, head.dy + nrm.dy * 0.7)
         ..lineTo(tail.dx, tail.dy)
-        ..lineTo(head.dx - nrm.dx * 1.5, head.dy - nrm.dy * 1.5)
+        ..lineTo(head.dx - nrm.dx * 0.7, head.dy - nrm.dy * 0.7)
         ..close();
-      canvas.drawPath(path, Paint()..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env)]).createShader(Rect.fromPoints(tail, head)));
+      canvas.drawPath(path, Paint()..shader = LinearGradient(colors: [const Color(0x00FFFFFF), Color.fromRGBO(255, 255, 255, env * 0.28)]).createShader(Rect.fromPoints(tail, head)));
       break;
     }
   }

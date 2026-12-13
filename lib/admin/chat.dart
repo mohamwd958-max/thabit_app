@@ -321,6 +321,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
   List<Map<String, dynamic>> _pins = [];
   Set<String> _recentAudio = {};
   final Map<String, GlobalKey> _keys = {};
+  final ScrollController _sc = ScrollController();
   String _hl = '';
   List<Map<String, dynamic>> _tasks = []; // tool_tasks (tool = messenger): same table the website uses
   int? _firstUnread;
@@ -715,6 +716,23 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     }
   }
 
+  /// Tapping a reply's quote scrolls back to the original message (even if it is far up and not built yet).
+  Future<void> _jumpQuote(Map m) async {
+    final all = [..._msgs, ..._pend];
+    final i = all.indexWhere((x) => '${x['id']}' == '${m['id']}');
+    final q = ss(m['quote']);
+    String? id;
+    for (var k = (i < 0 ? all.length : i) - 1; k >= 0; k--) {
+      if (prevOf(all[k]) == q) { id = '${all[k]['id']}'; break; }
+    }
+    if (id == null) return;
+    for (var n = 0; n < 60 && _keys[id]?.currentContext == null && _sc.hasClients; n++) {
+      await _sc.animateTo(math.min(_sc.position.maxScrollExtent, _sc.offset + 900), duration: const Duration(milliseconds: 120), curve: Curves.linear);
+      if (_sc.offset >= _sc.position.maxScrollExtent - 1) { await Future.delayed(const Duration(milliseconds: 60)); if (_keys[id]?.currentContext == null) break; }
+    }
+    return _jumpTo(id);
+  }
+
   Future<void> _jumpTo(String id) async {
     final ctx = _keys[id]?.currentContext;
     if (ctx == null) return;
@@ -895,7 +913,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                 decoration: BoxDecoration(color: mine ? const Color(0xE6174D3C) : const Color(0xE61F1F24), borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(mine ? 16 : 4), bottomRight: Radius.circular(mine ? 4 : 16)), border: Border.all(color: _hl == id ? kAc : kGbd, width: _hl == id ? 2 : 1)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  if (!deleted && ss(m['quote']).isNotEmpty) Container(margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(8), border: const Border(left: BorderSide(color: kAc, width: 3))), child: Text(ss(m['quote']), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12))),
+                  if (!deleted && ss(m['quote']).isNotEmpty) GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _jumpQuote(m), child: Container(margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(8), border: const Border(left: BorderSide(color: kAc, width: 3))), child: Text(ss(m['quote']), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12)))),
                   body,
                   const SizedBox(height: 3),
                   Directionality(
@@ -1003,7 +1021,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           const Positioned.fill(child: _Wallpaper()),
           Column(children: [
             _pinBar(),
-            Expanded(child: !_loaded ? (widget.count == 0 ? const SizedBox.shrink() : _skeleton()) : (kids.isEmpty ? const Center(child: Text('مفيش رسايل لسه', style: TextStyle(color: kInk2))) : ListView(reverse: true, padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), children: kids.reversed.toList()))),
+            Expanded(child: !_loaded ? (widget.count == 0 ? const SizedBox.shrink() : _skeleton()) : (kids.isEmpty ? const Center(child: Text('مفيش رسايل لسه', style: TextStyle(color: kInk2))) : ListView(controller: _sc, reverse: true, padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), children: kids.reversed.toList()))),
             if (_quote.isNotEmpty || _editing.isNotEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

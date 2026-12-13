@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -193,6 +194,14 @@ class _DevicePageState extends State<DevicePage> {
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11), decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: kGbd)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(i, size: 18, color: c ?? Th.cream), const SizedBox(width: 8), Text(t, style: TextStyle(color: c ?? Th.cream, fontWeight: FontWeight.w700, fontSize: 13.5))])),
       );
 
+  String _kind(Map d) {
+    final u = '${ss(d['ua'])} ${ss(d['os'])} ${ss(d['model'])}'.toLowerCase();
+    if (u.contains('ipad') || u.contains('tablet')) return 'تابلت';
+    if (u.contains('iphone') || u.contains('android') || u.contains('mobile')) return 'تليفون';
+    if (u.contains('windows') || u.contains('mac') || u.contains('linux') || u.contains('cros')) return 'كمبيوتر';
+    return '';
+  }
+
   Widget _devCard(Map<String, dynamic> d) {
     final online = DateTime.now().difference(_t(d['last_seen']) ?? DateTime(2000)).inMinutes < 2;
     final place = [ss(d['city']), ss(d['country'])].where((x) => x.isNotEmpty).join('، ');
@@ -210,7 +219,9 @@ class _DevicePageState extends State<DevicePage> {
         ]),
         ln('النظام', ss(d['os'])),
         ln('المتصفح', ss(d['browser'])),
+        ln('النوع', _kind(d)),
         ln('المكان', place.isEmpty ? '' : place),
+        _Geo(ip: ss(d['ip'])),
         ln('المنطقة', ss(d['tz'])),
         ln('IP', ss(d['ip'])),
         ln('الشاشة', ss(d['screen'])),
@@ -267,4 +278,35 @@ class _DevicePageState extends State<DevicePage> {
             ]),
     );
   }
+}
+
+/// Finer place from the IP (governorate/city + ISP) — approximate by nature, it follows the internet provider's exit point.
+class _Geo extends StatelessWidget {
+  final String ip;
+  const _Geo({required this.ip});
+  Future<Map?> _f() async {
+    if (ip.isEmpty) return null;
+    try {
+      final r = await http.get(Uri.parse('https://ipwho.is/$ip?lang=en')).timeout(const Duration(seconds: 6));
+      final j = jsonDecode(r.body) as Map;
+      return j['success'] == true ? j : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map?>(
+        future: _f(),
+        builder: (c, sn) {
+          final j = sn.data;
+          if (j == null) return const SizedBox();
+          Widget ln(String k, String v) => v.isEmpty ? const SizedBox() : Padding(padding: const EdgeInsets.only(top: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 78, child: Text(k, style: const TextStyle(color: kInk2, fontSize: 12.5))), Expanded(child: Text(v, style: const TextStyle(color: Th.cream, fontSize: 12.5)))]));
+          final conn = (j['connection'] as Map?) ?? {};
+          return Column(children: [
+            ln('المحافظة', [ss(j['region']), ss(j['city'])].where((x) => x.isNotEmpty).join(' · ')),
+            ln('الشبكة', ss(conn['isp'])),
+          ]);
+        },
+      );
 }
