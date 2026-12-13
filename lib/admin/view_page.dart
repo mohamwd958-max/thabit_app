@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../theme.dart';
+import 'ui.dart';
 
 /// The student's own page, read-only (the site's viewguard blocks every write), shown inside the app.
 class ViewPage extends StatefulWidget {
