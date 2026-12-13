@@ -9,6 +9,7 @@ import '../widgets.dart';
 import '../admin/dashboard.dart';
 import '../admin/updates_page.dart';
 import '../admin/messenger.dart';
+import '../admin/notes_page.dart';
 import '../admin/chat.dart';
 import '../admin/island.dart';
 import '../admin/adm.dart';
@@ -72,6 +73,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ('space', 'Space', Icons.window_outlined),
     ('dlog', 'Dev log', Icons.outlined_flag),
     ('ai', 'Assistant', Icons.smart_toy_outlined),
+    ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ];
   static const _bucketItems = <(String, String)>[
     ('path:cur', 'المسار والمنهج'),
@@ -324,6 +326,8 @@ class _AdminScreenState extends State<AdminScreen> {
                   key: ValueKey(_isBucket(_page) ? 'bk' : _page),
                   child: _page == 'dash'
                       ? const DashboardPage()
+                      : _page == 'notes'
+                          ? const NotesPage()
                       : _page == 'msg'
                           ? const MessengerPage()
                       : _page == 'ann'

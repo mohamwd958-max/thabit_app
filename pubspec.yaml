@@ -1,7 +1,7 @@
 name: thabit_app
 description: THABIT native app
 publish_to: none
-version: 0.5.29+46
+version: 0.5.30+47
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -21,6 +21,7 @@ dependencies:
   path_provider: ^2.1.4
   url_launcher: ^6.3.0
   webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.3.0
   image_picker: ^1.1.2
 
 dev_dependencies:
