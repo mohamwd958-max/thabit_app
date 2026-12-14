@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../theme.dart';
+import 'adm.dart';
 import 'ui.dart';
 
 /// The student's own page, read-only (the site's viewguard blocks every write), shown inside the app.
 class ViewPage extends StatefulWidget {
-  final String url, name;
-  const ViewPage({super.key, required this.url, required this.name});
+  final String url, name, tid;
+  const ViewPage({super.key, required this.url, required this.name, this.tid = ''});
   @override
   State<ViewPage> createState() => _ViewPageState();
 }
@@ -14,10 +15,22 @@ class ViewPage extends StatefulWidget {
 class _ViewPageState extends State<ViewPage> {
   late final WebViewController _c;
   bool _load = true;
+  String _cv = 'old';
+
+  Future<void> _setView(String v) async {
+    try {
+      await Adm.upsert('cur_settings?on_conflict=trainee_id', {'trainee_id': widget.tid, 'compass_view': v, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+      if (mounted) setState(() => _cv = v);
+      _c.reload();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    if (widget.tid.isNotEmpty) Adm.get('cur_settings?select=compass_view&trainee_id=eq.${widget.tid}').then((r) { if (r is List && r.isNotEmpty && mounted) setState(() => _cv = '${r[0]['compass_view'] ?? 'old'}'); }).catchError((_) {});
     _c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => mounted ? setState(() => _load = false) : null))
@@ -26,7 +39,7 @@ class _ViewPageState extends State<ViewPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('View · ${widget.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)), actions: [IconButton(onPressed: () => _c.reload(), icon: const Icon(Icons.refresh))]),
+        appBar: AppBar(title: Text('View · ${widget.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)), actions: [if (widget.tid.isNotEmpty) TextButton(onPressed: () => _setView(_cv == 'new' ? 'old' : 'new'), child: Text(_cv == 'new' ? 'بوصلة: جديدة' : 'بوصلة: قديمة', style: const TextStyle(color: kAc, fontSize: 12))), IconButton(onPressed: () => _c.reload(), icon: const Icon(Icons.refresh))]),
         body: Stack(children: [WebViewWidget(controller: _c), if (_load) const Center(child: CircularProgressIndicator(color: kAc))]),
       );
 }

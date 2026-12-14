@@ -1,3 +1,4 @@
+import 'route_editor.dart';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
@@ -101,6 +102,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
   Map<String, dynamic>? _x;
   final _n = TextEditingController(), _d = TextEditingController(), _s = TextEditingController(), _e = TextEditingController(), _t = TextEditingController(), _u = TextEditingController();
   final Map<String, TextEditingController> _mt = {'attendance': TextEditingController(text: '10'), 'attitude': TextEditingController(), 'soft_skills': TextEditingController(), 'performance': TextEditingController()};
+  RouteData _route = RouteData();
   List<TextEditingController> _cells = [];
   List<Map<String, dynamic>> _flags = [];
   final List<_Rv> _rv = [];
@@ -135,6 +137,10 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
       _e.text = t5(x['end_time']);
       if (_e.text.isEmpty) { final n = DateTime.now(); _e.text = '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}'; }
       _t.text = ss(x['title']);
+      try {
+        final rr = await Adm.get('daily_supply?select=route&trainee_id=eq.${x['trainee_id']}&supply_date=eq.${x['day']}&limit=1');
+        if (rr is List && rr.isNotEmpty && rr[0]['route'] != null) _route = RouteData.from(rr[0]['route']);
+      } catch (_) {}
       _u.text = ss(x['sub_title']);
       final cells = ((x['summary'] is Map ? (x['summary'] as Map)['cells'] : null) as List?) ?? [];
       _cells = cells.map((c) => TextEditingController(text: ss(c))).toList();
@@ -210,7 +216,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
     final tid = x['trainee_id'];
     try {
       final ex = await Adm.get('daily_supply?select=id&trainee_id=eq.$tid&supply_date=eq.$day&limit=1');
-      final body = {'session_number': no, 'session_title': _t.text.isEmpty ? null : _t.text, 'sub_title': _u.text.isEmpty ? null : _u.text, 'start_time': st, 'end_time': en, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono'};
+      final body = {'session_number': no, 'session_title': _t.text.isEmpty ? null : _t.text, 'sub_title': _u.text.isEmpty ? null : _u.text, 'start_time': st, 'end_time': en, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono', 'route': _route.toJson()};
       if (ex is List && ex.isNotEmpty) {
         await Adm.patch('daily_supply?id=eq.${ex[0]['id']}', body);
       } else {
@@ -322,17 +328,25 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
               const SizedBox(height: 4),
               Wrap(spacing: 10, children: [for (final e in {'attendance': 'Attendance', 'attitude': 'Attitude', 'soft_skills': 'Soft skills', 'performance': 'Performance'}.entries) _f(e.value, _mt[e.key]!, kb: const TextInputType.numberWithOptions(decimal: true), w: 150)]),
               const SizedBox(height: 6),
-              const Text('اللي حصل في الجلسة (log ليك بس، مش بيتبعت للطالب)', style: TextStyle(color: kInk2, fontSize: 12)),
-              if (_cells.isEmpty) const Hint('مفيش حاجة مسجّلة. ضيف بإيدك.'),
-              for (var k = 0; k < _cells.length; k++)
-                Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [Expanded(child: TextField(controller: _cells[k], style: const TextStyle(color: Th.cream), decoration: _dec())), IconButton(onPressed: () => setState(() => _cells.removeAt(k)), icon: const Icon(Icons.close, color: kInk2, size: 18))])),
-              TextButton(onPressed: () => setState(() => _cells.add(TextEditingController())), child: const Text('+ ضيف خلية')),
+              Theme(data: Theme.of(context).copyWith(dividerColor: Colors.transparent), child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                collapsedIconColor: kInk2, iconColor: Th.cream,
+                title: const Text('📒 Log الجلسة (ليك بس، الطالب مش بيشوفه)', style: TextStyle(color: Th.cream, fontSize: 13, fontWeight: FontWeight.w700)),
+                children: [
+
+                  if (_cells.isEmpty) const Hint('مفيش حاجة مسجّلة. ضيف بإيدك.'),
+                  for (var k = 0; k < _cells.length; k++)
+                    Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [Expanded(child: TextField(controller: _cells[k], style: const TextStyle(color: Th.cream), decoration: _dec())), IconButton(onPressed: () => setState(() => _cells.removeAt(k)), icon: const Icon(Icons.close, color: kInk2, size: 18))])),
+                  TextButton(onPressed: () => setState(() => _cells.add(TextEditingController())), child: const Text('+ ضيف خلية')),
+                ])),
+              const Divider(color: kGbd),
+              RouteEditor(data: _route),
               const SizedBox(height: 6),
               const Text('⚠ خد بالك · ➡ المرة الجاية (اللي سجّلته أثناء الجلسة)', style: TextStyle(color: kInk2, fontSize: 12)),
               if (_flags.isEmpty) const Hint('مفيش حاجة متسجّلة. بتضيفها من زرار ⚠ جوّه الجلسة.'),
               for (final f in _flags) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('${f['kind'] == 'next' ? '➡ المرة الجاية: ' : '⚠ '}${ss(f['note']).isEmpty ? '(صوت)' : ss(f['note'])}', style: const TextStyle(color: Th.cream, fontSize: 13))),
               const SizedBox(height: 12),
-              const Text('📌 يراجع على إيه؟ (بتروح للطالب في البوصلة بعد ما تعتمد، والمراجعة والالتزام بيتحسبوا منها)', style: TextStyle(color: kInk2, fontSize: 12)),
+              const Text('📌 يراجع على إيه؟ (بتروح للطالب في البوصلة بعد ما تعتمد)', style: TextStyle(color: kInk2, fontSize: 12)),
               if (!_rvLoaded) const Hint('جاري تحميل اللي اتضاف النهارده…'),
               if (_rvLoaded && _rv.isEmpty) const Hint('مفيش حاجة اتضافت النهارده. ضيف بإيدك.'),
               for (var k = 0; k < _rv.length; k++)

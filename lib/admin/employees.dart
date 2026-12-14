@@ -316,7 +316,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
       final base = kMockBase.replaceFirst('mock.html', 'home.html');
       final u = '$base#vt=${Uri.encodeComponent(ss(t))}&vn=${Uri.encodeComponent(ss(r['trainee']))}&vi=${Uri.encodeComponent(ss(r['id']))}';
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => ViewPage(url: u, name: ss(r['trainee']))));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ViewPage(url: u, name: ss(r['trainee']), tid: ss(r['id']))));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
