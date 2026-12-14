@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme.dart';
 import 'ui.dart';
 
 /// "خط السير": what the trainer wants from the student, with a display style and a live mirror of what the student sees.
