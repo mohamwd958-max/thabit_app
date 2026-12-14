@@ -109,14 +109,25 @@ class CurSwitch extends StatefulWidget {
 
 class _CurSwitchState extends State<CurSwitch> {
   bool _new = true, _off = false;
+  String _cv = 'old';
   String get _id => '${widget.row['id']}';
 
   @override
   void initState() {
     super.initState();
-    Adm.get('cur_settings?trainee_id=eq.$_id&select=old_disabled&limit=1').then((r) {
-      if (mounted && (r as List).isNotEmpty) setState(() => _off = r.first['old_disabled'] == true);
+    Adm.get('cur_settings?trainee_id=eq.$_id&select=old_disabled,compass_view&limit=1').then((r) {
+      if (mounted && (r as List).isNotEmpty) setState(() { _off = r.first['old_disabled'] == true; _cv = ss(r.first['compass_view']) == 'new' ? 'new' : 'old'; });
     }).catchError((_) {});
+  }
+
+  /// Which compass the student sees (old one or the new bucket compass) — the student's page reads this live.
+  Future<void> _setView(String v) async {
+    try {
+      await Adm.upsert('cur_settings?on_conflict=trainee_id', {'trainee_id': _id, 'compass_view': v, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+      if (mounted) setState(() => _cv = v);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   Future<void> _toggleOff() async {
@@ -135,6 +146,9 @@ class _CurSwitchState extends State<CurSwitch> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Padding(padding: EdgeInsets.only(bottom: 6), child: Text('البوصلة اللي بتظهر للطالب', style: TextStyle(color: kInk2, fontSize: 12, fontWeight: FontWeight.w700))),
+      Directionality(textDirection: TextDirection.ltr, child: Row(children: [_pill('القديمة', _cv == 'old', () => _setView('old')), const SizedBox(width: 8), _pill('الجديدة', _cv == 'new', () => _setView('new'))])),
+      const SizedBox(height: 14),
       Directionality(textDirection: TextDirection.ltr, child: Row(children: [_pill('منهج قديم', !_new, () => setState(() => _new = false)), const SizedBox(width: 8), _pill('منهج جديد', _new, () => setState(() => _new = true))])),
       const SizedBox(height: 10),
       if (_new) NewCurriculum(row: widget.row) else ...[

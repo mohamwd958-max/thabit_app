@@ -123,9 +123,17 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
       final x = Map<String, dynamic>.from(r[0] as Map);
       _x = x;
       _n.text = ss(x['session_number']);
+      if (int.tryParse(_n.text.trim()) == null || _n.text.trim() == '0') {
+        // no number yet: continue from the trainee's last recorded session
+        try {
+          final l = await Adm.get('daily_supply?select=session_number&trainee_id=eq.${x['trainee_id']}&order=session_number.desc&limit=1');
+          _n.text = '${((l is List && l.isNotEmpty) ? (int.tryParse(ss(l[0]['session_number'])) ?? 0) : 0) + 1}';
+        } catch (_) {}
+      }
       _d.text = ss(x['day']);
       _s.text = t5(x['start_time']);
       _e.text = t5(x['end_time']);
+      if (_e.text.isEmpty) { final n = DateTime.now(); _e.text = '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}'; }
       _t.text = ss(x['title']);
       _u.text = ss(x['sub_title']);
       final cells = ((x['summary'] is Map ? (x['summary'] as Map)['cells'] : null) as List?) ?? [];
@@ -182,13 +190,17 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
   Future<void> _approve() async {
     final x = _x!;
     final st = _s.text.trim(), en = _e.text.trim(), day = _d.text.trim(), no = int.tryParse(_n.text.trim()) ?? 0;
+    void warn(String m) {
+      setState(() => _msg = '⚠ $m');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    }
     if (st.isEmpty || en.isEmpty || day.isEmpty || no < 1) {
-      setState(() => _msg = 'اكتب الرقم والتاريخ والبداية والنهاية');
+      warn('اكتب الرقم والتاريخ والبداية والنهاية');
       return;
     }
     final mins = minsBetween(st, en);
     if (mins == 0) {
-      setState(() => _msg = 'النهاية لازم تبقى بعد البداية');
+      warn('النهاية لازم تبقى بعد البداية');
       return;
     }
     setState(() {
@@ -244,6 +256,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
           _busy = false;
           _msg = '❌ $e';
         });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('❌ $e')));
       }
     }
   }
