@@ -5,12 +5,17 @@ import 'ui.dart';
 /// "خط السير": what the trainer wants from the student, with a display style and a live mirror of what the student sees.
 class RouteData {
   String style;
-  final List<TextEditingController> items;
-  RouteData({this.style = 'dots', List<String>? init}) : items = (init ?? ['']).map((e) => TextEditingController(text: e)).toList();
-  List<String> get texts => items.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
-  Map<String, dynamic>? toJson() => texts.isEmpty ? null : {'style': style, 'items': texts};
+  final List<TextEditingController> items, done;
+  RouteData({this.style = 'dots', List<String>? init, List<String>? did})
+      : items = (init == null || init.isEmpty ? [''] : init).map((e) => TextEditingController(text: e)).toList(),
+        done = (did == null || did.isEmpty ? [''] : did).map((e) => TextEditingController(text: e)).toList();
+  static List<String> _t(List<TextEditingController> l) => l.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
+  List<String> get texts => _t(items);
+  List<String> get doneTexts => _t(done);
+  Map<String, dynamic>? toJson() => texts.isEmpty && doneTexts.isEmpty ? null : {'style': style, 'items': texts, 'done': doneTexts};
   static RouteData from(dynamic j) {
-    if (j is Map && j['items'] is List) return RouteData(style: '${j['style'] ?? 'dots'}', init: (j['items'] as List).map((e) => '$e').toList());
+    List<String> l(dynamic v) => v is List ? v.map((e) => '$e').toList() : [];
+    if (j is Map) return RouteData(style: '${j['style'] ?? 'dots'}', init: l(j['items']), did: l(j['done']));
     return RouteData();
   }
 }
@@ -30,8 +35,7 @@ class _RouteEditorState extends State<RouteEditor> {
 
   InputDecoration _dec(String h) => InputDecoration(isDense: true, hintText: h, hintStyle: const TextStyle(color: kInk2), filled: true, fillColor: const Color(0x14FFFFFF), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGbd)));
 
-  Widget _preview() {
-    final t = d.texts;
+  Widget _preview(List<String> t) {
     if (t.isEmpty) return const Text('اكتب حاجة فوق وهتظهر هنا', style: TextStyle(color: kInk2, fontSize: 12));
     const tx = TextStyle(color: Colors.white, fontSize: 13);
     switch (d.style) {
@@ -56,28 +60,39 @@ class _RouteEditorState extends State<RouteEditor> {
     }
   }
 
+  Widget _list(String title, List<TextEditingController> l, String hint) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SizedBox(height: 10),
+        Text(title, style: const TextStyle(color: Th.cream, fontSize: 13, fontWeight: FontWeight.w800)),
+        for (var k = 0; k < l.length; k++)
+          Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [
+            Expanded(child: TextField(controller: l[k], onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: _dec(hint))),
+            IconButton(onPressed: () => setState(() { if (l.length > 1) { l.removeAt(k); } else { l[0].clear(); } }), icon: const Icon(Icons.close, color: kInk2, size: 18)),
+          ])),
+        TextButton(onPressed: () => setState(() => l.add(TextEditingController())), child: const Text('+ ضيف خطوة')),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('خط السير · عايز من الطالب إيه؟', style: TextStyle(color: kInk2, fontSize: 12)),
+      const Text('خط السير · اللي عملناه واللي مطلوب (بيفضل متسجّل)', style: TextStyle(color: kInk2, fontSize: 12)),
       const SizedBox(height: 6),
       Wrap(spacing: 8, children: [
         for (final e in _styles.entries)
           ChoiceChip(label: Text(e.value), selected: d.style == e.key, onSelected: (_) => setState(() => d.style = e.key), selectedColor: kAc, labelStyle: TextStyle(color: d.style == e.key ? const Color(0xFF04231A) : Th.cream, fontWeight: FontWeight.w700), backgroundColor: Colors.transparent, side: const BorderSide(color: kGbd)),
       ]),
-      for (var k = 0; k < d.items.length; k++)
-        Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [
-          Expanded(child: TextField(controller: d.items[k], onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: _dec('مثلا: نتهجأ الكلمات'))),
-          IconButton(onPressed: () => setState(() { if (d.items.length > 1) { d.items.removeAt(k); } else { d.items[0].clear(); } }), icon: const Icon(Icons.close, color: kInk2, size: 18)),
-        ])),
-      TextButton(onPressed: () => setState(() => d.items.add(TextEditingController())), child: const Text('+ ضيف خطوة')),
+      _list('✅ اللي عملناه', d.done, 'مثلا: راجعنا الأفعال'),
+      _list('🎯 المطلوب من الطالب', d.items, 'مثلا: نتهجأ الكلمات'),
       const Text('كده هيظهر للطالب 👇', style: TextStyle(color: kInk2, fontSize: 12)),
       const SizedBox(height: 6),
       Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: const Color(0xFF0E0E0E), borderRadius: BorderRadius.circular(16), border: Border.all(color: kGbd)),
-        child: Directionality(textDirection: TextDirection.rtl, child: Align(alignment: d.style == 'circles' ? Alignment.center : Alignment.centerRight, child: _preview())),
+        child: Directionality(textDirection: TextDirection.rtl, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (d.doneTexts.isNotEmpty) ...[const Text('اللي عملناه', style: TextStyle(color: kInk2, fontSize: 11)), const SizedBox(height: 4), _preview(d.doneTexts), const SizedBox(height: 10)],
+          if (d.texts.isNotEmpty) ...[const Text('المطلوب منك', style: TextStyle(color: kInk2, fontSize: 11)), const SizedBox(height: 4), _preview(d.texts)],
+          if (d.doneTexts.isEmpty && d.texts.isEmpty) _preview(const []),
+        ])),
       ),
     ]);
   }
