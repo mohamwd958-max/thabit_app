@@ -1,3 +1,5 @@
+import 'route_page.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
@@ -326,6 +328,7 @@ class _BucketPageState extends State<BucketPage> {
         }),
         const SizedBox(height: 10),
         OutlinedButton.icon(onPressed: _editBase, icon: const Icon(Icons.fact_check_outlined, size: 18), label: Text(_bl == null ? 'سجّل مستوى البداية (اختبار)' : 'مستوى البداية: ${ss(_bl!['score'])}/10 — تعديل')),
+        OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutePage(tid: _id, name: ss(widget.row['trainee'])))), icon: const Icon(Icons.timeline, size: 18), label: const Text('خط السير (نفس اللي برّه)')),
         const SizedBox(height: 14),
         if (_w.isEmpty) const Hint('لسه مفيش أسابيع. دوس "+ أسبوع" وابدأ.'),
         for (var i = 0; i < _w.length; i++)
@@ -354,10 +357,20 @@ class WeekPage extends StatefulWidget {
   State<WeekPage> createState() => _WeekPageState();
 }
 
+class _Ls {
+  int no;
+  bool done, open = false;
+  final TextEditingController plan, log, guidance;
+  _Ls(this.no, this.done, String p, String l, String g)
+      : plan = TextEditingController(text: p),
+        log = TextEditingController(text: l),
+        guidance = TextEditingController(text: g);
+}
+
 class _WeekPageState extends State<WeekPage> {
-  final Map<int, Map<String, TextEditingController>> _c = {};
+  final List<_Ls> _ls = [];
   late final TextEditingController _title = TextEditingController(text: ss(widget.week['title']));
-  int _open = 0;
+  late bool _active = widget.week['active'] == true, _wdone = widget.week['done'] == true;
   bool _loading = true;
 
   @override
@@ -367,12 +380,13 @@ class _WeekPageState extends State<WeekPage> {
   }
 
   Future<void> _load() async {
-    final r = await Adm.get('cur_days?week_id=eq.${widget.week['id']}&select=*') as List;
-    final by = {for (final x in r) (num.tryParse(ss((x as Map)['day_no']))?.toInt() ?? 0): Map<String, dynamic>.from(x)};
-    for (var d = 1; d <= widget.days; d++) {
-      final x = by[d];
-      _c[d] = {'plan': TextEditingController(text: ss(x?['plan'])), 'log': TextEditingController(text: ss(x?['log'])), 'guidance': TextEditingController(text: ss(x?['guidance']))};
+    final r = await Adm.get('cur_days?week_id=eq.${widget.week['id']}&order=day_no.asc&select=*') as List;
+    _ls.clear();
+    for (final x in r) {
+      final m = x as Map;
+      _ls.add(_Ls(num.tryParse(ss(m['day_no']))?.toInt() ?? _ls.length + 1, m['done'] == true, ss(m['plan']), ss(m['log']), ss(m['guidance'])));
     }
+    if (_ls.isEmpty) _ls.add(_Ls(1, false, '', '', ''));
     if (mounted) setState(() => _loading = false);
   }
 
@@ -380,21 +394,28 @@ class _WeekPageState extends State<WeekPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
-  Future<void> _save(int d) async {
-    final c = _c[d]!;
+  Future<void> _save(_Ls l, {bool quiet = false}) async {
     try {
-      await Adm.upsert('cur_days?on_conflict=week_id,day_no', {'week_id': widget.week['id'], 'day_no': d, 'plan': c['plan']!.text, 'log': c['log']!.text, 'guidance': c['guidance']!.text, 'updated_at': DateTime.now().toUtc().toIso8601String()});
-      await Adm.post('cur_events', {'trainee_id': widget.week['trainee_id'], 'bucket': widget.week['bucket'], 'week_no': widget.week['week_no'], 'day_no': d, 'kind': 'day_saved'});
-      _toast('اتحفظ ✓');
+      await Adm.upsert('cur_days?on_conflict=week_id,day_no', {'week_id': widget.week['id'], 'day_no': l.no, 'plan': l.plan.text.trim(), 'log': l.log.text, 'guidance': l.guidance.text, 'done': l.done, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+      await Adm.post('cur_events', {'trainee_id': widget.week['trainee_id'], 'bucket': widget.week['bucket'], 'week_no': widget.week['week_no'], 'day_no': l.no, 'kind': l.done ? 'lesson_done' : 'day_saved'});
+      if (!quiet) _toast('اتحفظ ✓');
     } catch (e) {
       _toast('$e');
     }
   }
 
-  Future<void> _saveTitle() async {
+  Future<void> _del(_Ls l) async {
     try {
-      await Adm.patch('cur_weeks?id=eq.${widget.week['id']}', {'title': _title.text.trim()});
-      _toast('اتحفظ ✓');
+      await Adm.delete('cur_days?week_id=eq.${widget.week['id']}&day_no=eq.${l.no}');
+      setState(() { _ls.remove(l); if (_ls.isEmpty) _ls.add(_Ls(1, false, '', '', '')); });
+    } catch (e) {
+      _toast('$e');
+    }
+  }
+
+  Future<void> _wk(Map<String, dynamic> b) async {
+    try {
+      await Adm.patch('cur_weeks?id=eq.${widget.week['id']}', b);
     } catch (e) {
       _toast('$e');
     }
@@ -404,44 +425,37 @@ class _WeekPageState extends State<WeekPage> {
 
   @override
   Widget build(BuildContext context) {
+    final n = _ls.where((l) => l.plan.text.trim().isNotEmpty).length, dn = _ls.where((l) => l.plan.text.trim().isNotEmpty && l.done).length;
     return Scaffold(
       appBar: AppBar(title: Text('${bucketName(ss(widget.week['bucket']))} · أسبوع ${widget.week['week_no']}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => setState(() { _ls.add(_Ls((_ls.isEmpty ? 0 : _ls.map((e) => e.no).reduce(math.max)) + 1, false, '', '', '')..open = true); }), backgroundColor: kAc, foregroundColor: Colors.black, icon: const Icon(Icons.add), label: const Text('جلسة')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(14), children: [
-              Row(children: [Expanded(child: TextField(controller: _title, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'عنوان الأسبوع'))), IconButton(onPressed: _saveTitle, icon: const Icon(Icons.check, color: kAc))]),
-              const SizedBox(height: 10),
-              for (var d = 1; d <= widget.days; d++)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: _open == d ? kAc : kGbd)),
-                  child: Column(children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _open = _open == d ? 0 : d),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(children: [
-                          Expanded(child: Text('Day $d', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
-                          if (_c[d]!['plan']!.text.isNotEmpty) const Icon(Icons.edit_note, size: 18, color: kInk2),
-                          Icon(_open == d ? Icons.expand_less : Icons.expand_more, color: kInk2),
-                        ]),
-                      ),
-                    ),
-                    if (_open == d)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Column(children: [
-                          _f('الخطة (هنعمل إيه)', 'اكتب أو ارسم الخطة…', _c[d]!['plan']!),
-                          _f('اللي حصل', 'اللي اتعمل فعلًا…', _c[d]!['log']!),
-                          _f('Hint / Guidance', 'توجيه للمدرب…', _c[d]!['guidance']!),
-                          const SizedBox(height: 8),
-                          Align(alignment: Alignment.centerLeft, child: FilledButton(onPressed: () => _save(d), child: const Text('حفظ اليوم'))),
-                        ]),
-                      ),
-                  ]),
-                ),
+          : ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 90), children: [
+              Row(children: [Expanded(child: TextField(controller: _title, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'عنوان الأسبوع'))), IconButton(onPressed: () { _wk({'title': _title.text.trim()}); _toast('اتحفظ ✓'); }, icon: const Icon(Icons.check, color: kAc))]),
+              SwitchListTile(contentPadding: EdgeInsets.zero, activeColor: const Color(0xFF22C55E), title: const Text('شغالين عليه دلوقتي (إطار أخضر عند الطالب)', style: TextStyle(color: Th.cream, fontSize: 13.5)), value: _active, onChanged: (v) { setState(() => _active = v); _wk({'active': v}); }),
+              SwitchListTile(contentPadding: EdgeInsets.zero, activeColor: kAc, title: const Text('الأسبوع خلص (يتلوّن كله)', style: TextStyle(color: Th.cream, fontSize: 13.5)), value: _wdone, onChanged: (v) { setState(() => _wdone = v); _wk({'done': v}); }),
+              const SizedBox(height: 4),
+              Text('الجلسات: $dn / $n', style: const TextStyle(color: kInk2, fontSize: 12)),
+              const SizedBox(height: 6),
+              for (var i = 0; i < _ls.length; i++) _lesson(i, _ls[i]),
             ]),
     );
   }
+
+  Widget _lesson(int i, _Ls l) => Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+        decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: l.done ? const Color(0xFF22C55E) : kGbd)),
+        child: Column(children: [
+          Row(children: [
+            Checkbox(value: l.done, activeColor: const Color(0xFF22C55E), onChanged: (v) { setState(() => l.done = v ?? false); if (l.plan.text.trim().isNotEmpty) _save(l, quiet: true); }),
+            Expanded(child: TextField(controller: l.plan, style: const TextStyle(color: Th.cream, fontSize: 14), onSubmitted: (_) => _save(l), decoration: InputDecoration(isDense: true, border: InputBorder.none, hintText: 'الدرس ${i + 1} (اكتب اسمه)', hintStyle: const TextStyle(color: kInk2)))),
+            IconButton(onPressed: () => _save(l), icon: const Icon(Icons.check, color: kAc, size: 20)),
+            IconButton(onPressed: () => setState(() => l.open = !l.open), icon: Icon(l.open ? Icons.expand_less : Icons.expand_more, color: kInk2, size: 20)),
+            IconButton(onPressed: () => _del(l), icon: const Icon(Icons.close, color: kInk2, size: 18)),
+          ]),
+          if (l.open) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: Column(children: [_f('اللي حصل (ليك)', 'اللي اتعمل فعلًا…', l.log), _f('Hint / Guidance (ليك)', 'توجيه للمدرب…', l.guidance)])),
+        ]),
+      );
 }
