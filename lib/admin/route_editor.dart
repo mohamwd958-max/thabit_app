@@ -25,7 +25,9 @@ const _gold = Color(0xFFB07A3C);
 
 class RouteEditor extends StatefulWidget {
   final RouteData data;
-  const RouteEditor({super.key, required this.data});
+  final bool compact;
+  final String doneLabel, itemsLabel;
+  const RouteEditor({super.key, required this.data, this.compact = false, this.doneLabel = '✅ اللي عملناه', this.itemsLabel = '🎯 المطلوب من الطالب'});
   @override
   State<RouteEditor> createState() => _RouteEditorState();
 }
@@ -74,15 +76,15 @@ class _RouteEditorState extends State<RouteEditor> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('خط السير · اللي عملناه واللي مطلوب (بيفضل متسجّل)', style: TextStyle(color: kInk2, fontSize: 12)),
+      if (!widget.compact) ...[const Text('خط السير · اللي عملناه واللي مطلوب (بيفضل متسجّل)', style: TextStyle(color: kInk2, fontSize: 12)),
       const SizedBox(height: 6),
       Wrap(spacing: 8, children: [
         for (final e in _styles.entries)
           ChoiceChip(label: Text(e.value), selected: d.style == e.key, onSelected: (_) => setState(() => d.style = e.key), selectedColor: kAc, labelStyle: TextStyle(color: d.style == e.key ? const Color(0xFF04231A) : Th.cream, fontWeight: FontWeight.w700), backgroundColor: Colors.transparent, side: const BorderSide(color: kGbd)),
-      ]),
-      _list('✅ اللي عملناه', d.done, 'مثلا: راجعنا الأفعال'),
-      _list('🎯 المطلوب من الطالب', d.items, 'مثلا: نتهجأ الكلمات'),
-      const Text('كده هيظهر للطالب 👇', style: TextStyle(color: kInk2, fontSize: 12)),
+      ])],
+      _list(widget.doneLabel, d.done, 'مثلا: راجعنا الأفعال'),
+      _list(widget.itemsLabel, d.items, 'مثلا: نتهجأ الكلمات'),
+      if (!widget.compact) ...[const Text('كده هيظهر للطالب 👇', style: TextStyle(color: kInk2, fontSize: 12)),
       const SizedBox(height: 6),
       Container(
         width: double.infinity,
@@ -93,7 +95,7 @@ class _RouteEditorState extends State<RouteEditor> {
           if (d.texts.isNotEmpty) ...[const Text('المطلوب منك', style: TextStyle(color: kInk2, fontSize: 11)), const SizedBox(height: 4), _preview(d.texts)],
           if (d.doneTexts.isEmpty && d.texts.isEmpty) _preview(const []),
         ])),
-      ),
+      )],
     ]);
   }
 }
