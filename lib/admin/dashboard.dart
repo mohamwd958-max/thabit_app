@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'employees.dart';
 import 'open_tab.dart';
 import 'overall.dart';
-import 'revision.dart';
 import 'waves.dart';
 import 'ui.dart';
 import '../theme.dart';
@@ -22,7 +21,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ['Open', 'Overall', 'Employees', 'Waves', 'Revision'];
+    final tabs = ['Open', 'Overall', 'Employees', 'Waves'];
     return Column(children: [
       SizedBox(
         height: 46,
@@ -45,7 +44,6 @@ class _DashboardPageState extends State<DashboardPage> {
           const OverallTab(),
           const EmployeesTab(),
           const WavesTab(),
-          const RevisionTab(),
         ]),
       ),
     ]);

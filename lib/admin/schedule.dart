@@ -38,5 +38,6 @@ class Sched {
     return (t % 1440 + 1440) % 1440;
   }
 
+  static bool isDay(Map r, DateTime d) => days(r['days_a_week']).contains(todayIdx(d));
   static bool isToday(Map r) => days(r['days_a_week']).contains(todayIdx());
 }

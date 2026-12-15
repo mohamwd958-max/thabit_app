@@ -113,10 +113,45 @@ class Asst {
     return out;
   }
 
+  /// Past scheduled days (last 14) with under 15 minutes recorded and no "absent" mark.
+  static Future<List<Map<String, dynamic>>> pastMissing() async {
+    final now = DateTime.now(), from = now.subtract(const Duration(days: 14)), today = ymd(now);
+    final st = (await Adm.get('basic_info?select=id,trainee,status_as_of_today,days_a_week&limit=1000') as List).where((x) => _isActive(x as Map)).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final r = await Future.wait([
+      Adm.get('asst_skips?to_day=gte.${ymd(from)}&select=trainee_id,from_day,to_day'),
+      Adm.get('daily_supply?supply_date=gte.${ymd(from)}&supply_date=lt.$today&select=trainee_id,supply_date,total_minutes'),
+    ]);
+    final got = <String, num>{};
+    for (final x in r[1] as List) {
+      final k = '${ss((x as Map)['trainee_id'])}|${ss(x['supply_date'])}';
+      got[k] = (got[k] ?? 0) + nn(x['total_minutes']);
+    }
+    final out = <Map<String, dynamic>>[];
+    for (var i = 1; i <= 14; i++) {
+      final d = now.subtract(Duration(days: i)), k = ymd(d);
+      for (final s in st) {
+        final id = ss(s['id']);
+        if (!Sched.isDay(s, d) || (got['$id|$k'] ?? 0) >= 15) continue;
+        if ((r[0] as List).any((z) => ss((z as Map)['trainee_id']) == id && ss(z['from_day']).compareTo(k) <= 0 && ss(z['to_day']).compareTo(k) >= 0)) continue;
+        out.add({'s': s, 'day': k});
+      }
+    }
+    return out;
+  }
+
+  static Future<void> postPastList() async {
+    final m = await pastMissing();
+    if (m.isEmpty) {
+      await say('مفيش أيام فاتت ناقصة (آخر 14 يوم) ✓', options: [_o('القايمة', 'menu')]);
+      return;
+    }
+    await say('الأيام الفاتتة اللي ما اتسجّلتش (أقل من 15 دقيقة) — ${m.length} باقيين. اختار واحد:', options: [for (final e in m.take(40)) _o('${ss((e['s'] as Map)['trainee'])} · ${ss(e['day'])}', 'dc', {'sid': ss((e['s'] as Map)['id']), 'day': ss(e['day'])}), _o('كفاية كده', 'menu')]);
+  }
+
   static Future<void> postDayList({bool force = false}) async {
     final m = await dayMissing();
     if (m.isEmpty) {
-      if (force) await say('كل جلسات النهارده متسجّلة (15 دقيقة أو أكتر) ✓', options: [_o('القايمة', 'menu')]);
+      if (force) await say('كل جلسات النهارده متسجّلة (15 دقيقة أو أكتر) ✓', options: [_o('ما اتسجّلوش (أيام فاتت)', 'um_list'), _o('القايمة', 'menu')]);
       return;
     }
     final key = '${ymd(DateTime.now())}:${(m.map((e) => ss(e['id'])).toList()..sort()).join(',')}';
@@ -124,7 +159,7 @@ class Asst {
       final ex = await Adm.get('asst_msgs?kind=eq.day_check&ctx->>key=eq.${Uri.encodeComponent(key)}&select=id&limit=1') as List;
       if (ex.isNotEmpty) return;
     }
-    await say('جلسات النهارده اللي ما اتسجّلتش (أقل من 15 دقيقة أو ما اتعملش Punch in) — مين نسجّله؟', kind: 'day_check', ctx: {'key': key}, options: [for (final s in m) _o(ss(s['trainee']), 'dc', {'sid': ss(s['id'])}), _o('كفاية كده', 'menu')]);
+    await say('جلسات النهارده اللي ما اتسجّلتش (أقل من 15 دقيقة أو ما اتعملش Punch in) — مين نسجّله؟', kind: 'day_check', ctx: {'key': key}, options: [for (final s in m) _o(ss(s['trainee']), 'dc', {'sid': ss(s['id'])}), _o('ما اتسجّلوش (أيام فاتت)', 'um_list'), _o('كفاية كده', 'menu')]);
   }
 
   static Future<void> ensureSched() async {
@@ -279,7 +314,7 @@ class _AsstPageState extends State<AsstPage> {
           await Asst.say('اكتب عدد الدقايق (1 لـ 600).', ctx: ctx, options: [_o('رجوع', 'dc_list')]);
           return;
         }
-        return _dcSet(ss(ctx['sid']), v);
+        return _dcSet(ss(ctx['sid']), v, ss(ctx['day']));
       }
       if (ctx['await'] == 'sdays' || ctx['await'] == 'stime') {
         final f = ctx['await'] == 'sdays' ? 'days_a_week' : 'session_time';
@@ -447,17 +482,26 @@ class _AsstPageState extends State<AsstPage> {
         return Asst.postDayList(force: true);
       case 'dc':
         final st = await _student(sid);
+        final dy = ss(d['day']), isP = dy.isNotEmpty, back = isP ? 'um_list' : 'dc_list';
         final last = await Adm.get('daily_supply?trainee_id=eq.$sid&order=supply_date.desc&limit=1&select=supply_date,start_time,end_time,total_minutes') as List;
         final l = last.isEmpty ? 'مفيش جلسات قبل كده.' : 'آخر جلسة: ${ss(last.first['supply_date'])}${ss(last.first['start_time']).isEmpty ? '' : ' الساعة ${ss(last.first['start_time']).substring(0, 5)}'} — ${_n(last.first['total_minutes'])} دقيقة.';
-        await Asst.say('${ss(st?['trainee'])} — ما اتسجلتلوش جلسة النهارده.\n$l\nاقعدتوا قد إيه؟ (أو سجّله غايب)', options: [for (final m in [60, 45, 30, 15]) _o('$m دقيقة', 'dc_set', {'sid': sid, 'v': m}), _o('وقت تاني', 'dc_other', d), _o('غايب النهارده', 'dc_abs', {'sid': sid, 'days': 1}), _o('غايب أسبوع', 'dc_abs', {'sid': sid, 'days': 7}), _o('رجوع', 'dc_list')]);
+        await Asst.say('${ss(st?['trainee'])} — ما اتسجلتلوش جلسة ${isP ? dy : 'النهارده'}.\n$l\nاقعدتوا قد إيه؟ (أو سجّله غايب)', options: [for (final m in [60, 45, 30, 15]) _o('$m دقيقة', 'dc_set', {'sid': sid, 'v': m, 'day': dy}), _o('وقت تاني', 'dc_other', d), _o(isP ? 'غايب اليوم ده' : 'غايب النهارده', 'dc_abs', {'sid': sid, 'days': 1, 'day': dy}), if (!isP) _o('غايب أسبوع', 'dc_abs', {'sid': sid, 'days': 7}), _o('رجوع', back)]);
         return;
       case 'dc_set':
-        return _dcSet(sid, (num.tryParse(ss(d['v'])) ?? 0).toInt());
+        return _dcSet(sid, (num.tryParse(ss(d['v'])) ?? 0).toInt(), ss(d['day']));
       case 'dc_other':
-        await Asst.say('اكتب عدد الدقايق اللي قعدتوها.', ctx: {'await': 'dmin', 'sid': sid}, options: [_o('رجوع', 'dc_list')]);
+        await Asst.say('اكتب عدد الدقايق اللي قعدتوها.', ctx: {'await': 'dmin', 'sid': sid, 'day': ss(d['day'])}, options: [_o('رجوع', ss(d['day']).isEmpty ? 'dc_list' : 'um_list')]);
         return;
+      case 'um_list':
+        return Asst.postPastList();
       case 'dc_abs':
-        final n = (num.tryParse(ss(d['days'])) ?? 1).toInt(), to = DateTime.now().add(Duration(days: n - 1));
+        final n = (num.tryParse(ss(d['days'])) ?? 1).toInt(), dy2 = ss(d['day']);
+        if (dy2.isNotEmpty) {
+          await Adm.post('asst_skips', {'trainee_id': sid, 'from_day': dy2, 'to_day': dy2, 'reason': 'absent'});
+          await Asst.say('تمام، غايب يوم $dy2 ✓');
+          return Asst.postPastList();
+        }
+        final to = DateTime.now().add(Duration(days: n - 1));
         await Adm.post('asst_skips', {'trainee_id': sid, 'from_day': Asst.ymd(DateTime.now()), 'to_day': Asst.ymd(to), 'reason': 'absent'});
         await Asst.say(n == 1 ? 'تمام، غايب النهارده — مش هسألك عنه.' : 'تمام، غايب أسبوع — مش هسألك عنه في الجلسات.');
         return Asst.postDayList(force: true);
@@ -545,7 +589,7 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اكتب المبلغ الجديد.', ctx: {'await': 'expamt', 'eid': ss(d['eid'])}, options: [_o('رجوع', 'exp_edit')]);
         return;
       case 'menu':
-        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list'), _o('حجز الجدية', 'dep_list'), _o('المصاريف', 'exp_edit')]);
+        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('ما اتسجّلوش', 'um_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list'), _o('حجز الجدية', 'dep_list'), _o('المصاريف', 'exp_edit')]);
         return;
       case 'pay_now':
         return Asst.payOpening(_perNow(), kind: 'pay_manual');
@@ -626,8 +670,8 @@ class _AsstPageState extends State<AsstPage> {
   }
 
   /// Time-only record for a session nobody punched: the fast path when we are in a hurry.
-  Future<void> _dcSet(String sid, int mins) async {
-    final today = Asst.ymd(DateTime.now());
+  Future<void> _dcSet(String sid, int mins, [String day = '']) async {
+    final today = day.isEmpty ? Asst.ymd(DateTime.now()) : day;
     final ex = await Adm.get('daily_supply?trainee_id=eq.$sid&supply_date=eq.$today&select=id&limit=1') as List;
     if (ex.isNotEmpty) {
       await Adm.patch('daily_supply?id=eq.${ex.first['id']}', {'total_minutes': mins});
@@ -635,7 +679,7 @@ class _AsstPageState extends State<AsstPage> {
       await Adm.post('daily_supply', {'trainee_id': sid, 'supply_date': today, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono'});
     }
     await Asst.say('اتسجّلت الجلسة: $mins دقيقة ✓');
-    return Asst.postDayList(force: true);
+    return day.isEmpty ? Asst.postDayList(force: true) : Asst.postPastList();
   }
 
   Future<void> _askAmount(String sid, String p, List<String> q) async {
