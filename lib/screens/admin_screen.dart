@@ -14,7 +14,6 @@ import '../admin/chat.dart';
 import '../admin/island.dart';
 import '../admin/adm.dart';
 import '../admin/schedule.dart';
-import '../admin/session_review.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -119,19 +118,10 @@ class _AdminScreenState extends State<AdminScreen> {
         final id = ss(s['id']), t = Sched.minutes(s['session_time'], s['session_tz']);
         if (t == null || !Sched.isToday(s) || nowMin < t || nowMin > t + 45 || live.contains(id) || sup.contains(id) || skip.contains(id) || _asked.contains('$today|$id')) continue;
         _asked.add('$today|$id');
-        _island.value = IslandMsg('وقت جلسة ${ss(s['trainee'])}', 'اضغط عشان Punch in', () async {
-          if (!mounted) return;
-          final ok = await showDialog<bool>(
-            context: context,
-            builder: (d) => AlertDialog(
-              backgroundColor: const Color(0xFF17171A),
-              title: Text('Punch in لـ ${ss(s['trainee'])}؟', style: const TextStyle(color: Th.cream, fontSize: 16)),
-              actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('مش دلوقتي')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('يالّا بينا'))],
-            ),
-          );
-          if (ok == true) {
-            try { await SessionOps.punchIn(id); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
-          }
+        // just a reminder — no one-tap punch-in anymore; tapping only takes you to Open, where
+        // Punch in has to be done manually (pick the trainee yourself, then confirm).
+        _island.value = IslandMsg('وقت جلسة ${ss(s['trainee'])}', 'روح اعمل Punch in يدوي من Open', () {
+          if (mounted) setState(() => _page = 'dash');
         });
         break;
       }

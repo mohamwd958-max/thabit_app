@@ -71,6 +71,84 @@ class _OpenTabState extends State<OpenTab> {
 
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
+  /// Manual Punch in: pick an active trainee who has nothing running/recorded today, then confirm.
+  /// This is the only way to start a session now — no one-tap shortcut from anywhere else.
+  Future<void> _manualPunchIn() async {
+    List<Map<String, dynamic>> opts = [];
+    String err = '';
+    try {
+      final today = () { final n = DateTime.now(); return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}'; }();
+      final r = await Future.wait([
+        Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=1000'),
+        Adm.get('session_live?day=eq.$today&status=in.(running,pending,done)&select=trainee_id'),
+        Adm.get('daily_supply?supply_date=eq.$today&select=trainee_id'),
+      ]);
+      final busy = {
+        for (final x in (r[1] as List)) ss((x as Map)['trainee_id']),
+        for (final x in (r[2] as List)) ss((x as Map)['trainee_id']),
+      };
+      opts = (r[0] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .where((x) => RegExp(r'^active', caseSensitive: false).hasMatch(ss(x['status_as_of_today']).trim()) && !busy.contains(ss(x['id'])) && ss(x['trainee']).toLowerCase().trim() != 'thabit mock')
+          .toList()
+        ..sort((a, b) => ss(a['trainee']).compareTo(ss(b['trainee'])));
+    } catch (e) {
+      err = '$e';
+    }
+    if (!mounted) return;
+    String q = '';
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141416),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (c) => StatefulBuilder(builder: (c, setS) {
+        final filtered = opts.where((x) => ss(x['trainee']).toLowerCase().contains(q.toLowerCase())).toList();
+        return Padding(
+          padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(c).viewInsets.bottom),
+          child: SizedBox(
+            height: MediaQuery.of(c).size.height * 0.7,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Punch in يدوي — اختار الطالب', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 10),
+              TextField(style: const TextStyle(color: Th.cream), decoration: InputDecoration(isDense: true, hintText: 'دوّر بالاسم', hintStyle: const TextStyle(color: kInk2), filled: true, fillColor: const Color(0x14FFFFFF), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGbd))), onChanged: (v) => setS(() => q = v)),
+              const SizedBox(height: 10),
+              if (err.isNotEmpty) Text('❌ $err', style: const TextStyle(color: Color(0xFFFF8A8A))),
+              if (err.isEmpty && filtered.isEmpty) const Padding(padding: EdgeInsets.only(top: 10), child: Hint('مفيش حد متاح (يا إما كله عنده جلسة النهارده، يا إما مش active).')),
+              Expanded(
+                child: ListView(children: [
+                  for (final x in filtered)
+                    ListTile(
+                      title: Text(ss(x['trainee']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700)),
+                      trailing: const Icon(Icons.chevron_left, color: kInk2),
+                      onTap: () => Navigator.pop(c, x),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (picked == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: const Color(0xFF17171A),
+        title: Text('Punch in لـ ${ss(picked['trainee'])} دلوقتي؟', style: const TextStyle(color: Th.cream, fontSize: 16)),
+        actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('لأ')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('يالّا بينا'))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await SessionOps.punchIn(ss(picked['id']));
+      await _load();
+      _snack('تم Punch in لـ ${ss(picked['trainee'])} ✓');
+    } catch (e) {
+      _snack('ما اتعملش: $e');
+    }
+  }
+
   Future<void> _review(Map<String, dynamic> x) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionReviewPage(id: '${x['id']}', name: _names['${x['trainee_id']}'] ?? '—')));
     _load();
@@ -227,6 +305,8 @@ class _OpenTabState extends State<OpenTab> {
       backgroundColor: Th.cream,
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 30), children: [
+        Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(onPressed: _manualPunchIn, icon: const Icon(Icons.play_arrow, size: 18), label: const Text('Punch in يدوي'))),
+        const SizedBox(height: 10),
         if (_err.isNotEmpty) Text('❌ $_err', style: const TextStyle(color: Color(0xFFFF8A8A))),
         if (!_loaded && _err.isEmpty) const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: Th.cream))),
         if (_loaded && all.isEmpty) const Padding(padding: EdgeInsets.only(top: 14), child: Hint('There are no open sessions. Everything is closed ✅')),
