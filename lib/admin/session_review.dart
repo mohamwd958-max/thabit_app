@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'route_editor.dart';
 import 'package:flutter/material.dart';
 import '../theme.dart';
@@ -109,11 +111,38 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
   final List<_Rv> _rv = [];
   String _msg = '';
   bool _busy = false, _rvLoaded = false;
+  Timer? _saveT;
+  String? _lastDraftStr;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _saveT = Timer.periodic(const Duration(seconds: 2), (_) => _autoTick());
+  }
+
+  @override
+  void dispose() {
+    _saveT?.cancel();
+    super.dispose();
+  }
+
+  /// ملخص كل حاجة في الشاشة دي عشان نحفظها automatic (مسودة) من غير ما ندوس "اعتمد".
+  Map<String, dynamic> _draftMap() => {
+        'n': _n.text, 'd': _d.text, 's': _s.text, 'e': _e.text, 't': _t.text, 'u': _u.text,
+        'mt': {for (final k in _mt.keys) k: _mt[k]!.text},
+        'cells': _cells.map((c) => c.text).toList(),
+        'route': {'style': _route.style, 'items': _route.items.map((c) => c.text).toList(), 'done': _route.done.map((c) => c.text).toList()},
+        'rv': _rv.map((q) => {'on': q.on, 'source': q.source, 'ref': q.ref, 'subject': q.sc.text, 'content': q.cc.text}).toList(),
+      };
+
+  void _autoTick() {
+    if (_x == null || _busy) return;
+    final m = _draftMap();
+    final s = jsonEncode(m);
+    if (s == _lastDraftStr) return;
+    _lastDraftStr = s;
+    Adm.patch('session_live?id=eq.${widget.id}', {'draft': m}).catchError((_) {});
   }
 
   Future<void> _load() async {
@@ -125,7 +154,10 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
       }
       final x = Map<String, dynamic>.from(r[0] as Map);
       _x = x;
-      _n.text = ss(x['session_number']);
+      final draftRaw = x['draft'];
+      final dm = draftRaw is Map ? Map<String, dynamic>.from(draftRaw) : null;
+
+      _n.text = ss(dm?['n']).isNotEmpty ? ss(dm?['n']) : ss(x['session_number']);
       if (int.tryParse(_n.text.trim()) == null || _n.text.trim() == '0') {
         // no number yet: continue from the trainee's last recorded session
         try {
@@ -133,20 +165,46 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
           _n.text = '${((l is List && l.isNotEmpty) ? (int.tryParse(ss(l[0]['session_number'])) ?? 0) : 0) + 1}';
         } catch (_) {}
       }
-      _d.text = ss(x['day']);
-      _s.text = t5(x['start_time']);
-      _e.text = t5(x['end_time']);
+      _d.text = ss(dm?['d']).isNotEmpty ? ss(dm?['d']) : ss(x['day']);
+      _s.text = ss(dm?['s']).isNotEmpty ? ss(dm?['s']) : t5(x['start_time']);
+      _e.text = ss(dm?['e']).isNotEmpty ? ss(dm?['e']) : t5(x['end_time']);
       if (_e.text.isEmpty) { final n = DateTime.now(); _e.text = '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}'; }
-      _t.text = ss(x['title']);
-      try {
-        final rr = await Adm.get('daily_supply?select=route&trainee_id=eq.${x['trainee_id']}&supply_date=eq.${x['day']}&limit=1');
-        if (rr is List && rr.isNotEmpty && rr[0]['route'] != null) _route = RouteData.from(rr[0]['route']);
-      } catch (_) {}
-      _u.text = ss(x['sub_title']);
-      final cells = ((x['summary'] is Map ? (x['summary'] as Map)['cells'] : null) as List?) ?? [];
-      _cells = cells.map((c) => TextEditingController(text: ss(c))).toList();
+      _t.text = dm != null ? ss(dm['t']) : ss(x['title']);
+      _u.text = dm != null ? ss(dm['u']) : ss(x['sub_title']);
+      if (dm?['mt'] is Map) {
+        (dm!['mt'] as Map).forEach((k, v) { if (_mt.containsKey(k)) _mt[k]!.text = ss(v); });
+      }
+      if (dm?['route'] is Map) {
+        _route = RouteData.from(dm!['route']);
+      } else {
+        try {
+          final rr = await Adm.get('daily_supply?select=route&trainee_id=eq.${x['trainee_id']}&supply_date=eq.${x['day']}&limit=1');
+          if (rr is List && rr.isNotEmpty && rr[0]['route'] != null) _route = RouteData.from(rr[0]['route']);
+        } catch (_) {}
+      }
+      if (dm?['cells'] is List) {
+        _cells = (dm!['cells'] as List).map((c) => TextEditingController(text: ss(c))).toList();
+      } else {
+        final cells = ((x['summary'] is Map ? (x['summary'] as Map)['cells'] : null) as List?) ?? [];
+        _cells = cells.map((c) => TextEditingController(text: ss(c))).toList();
+      }
+      if (dm?['rv'] is List) {
+        final out = (dm!['rv'] as List).map((e) {
+          final mm = Map<String, dynamic>.from(e as Map);
+          final q = _Rv()
+            ..on = mm['on'] != false
+            ..source = ss(mm['source'])
+            ..ref = mm['ref'] == null ? null : ss(mm['ref']);
+          q.sc.text = ss(mm['subject']);
+          q.cc.text = ss(mm['content']);
+          return q;
+        }).toList();
+        _rv.addAll(out);
+        _rvLoaded = true;
+      }
       if (mounted) setState(() {});
-      _loadExtras(x);
+      _lastDraftStr = jsonEncode(_draftMap());
+      _loadExtras(x, buildRv: dm?['rv'] is! List);
     } catch (e) {
       if (mounted) setState(() => _msg = '❌ $e');
     }
@@ -154,7 +212,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
 
   String _plain(String v) => v.replaceAll(RegExp(r'<\s*br\s*/?>|</(p|div|li)>', caseSensitive: false), '\n').replaceAll(RegExp(r'<[^>]+>'), '').replaceAll('&nbsp;', ' ');
 
-  Future<void> _loadExtras(Map<String, dynamic> x) async {
+  Future<void> _loadExtras(Map<String, dynamic> x, {bool buildRv = true}) async {
     final tid = x['trainee_id'], day = x['day'];
     try {
       final f = await Adm.get('trainer_flags?select=id,note,kind&trainee_id=eq.$tid&done=eq.false&order=id.desc');
@@ -167,6 +225,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         if (mounted) setState(() => _prev = pv.where((e) => ss(e['day']) == d0).map((e) => Map<String, dynamic>.from(e as Map)).toList());
       }
     } catch (_) {}
+    if (!buildRv) { if (mounted) setState(() => _rvLoaded = true); return; }
     final out = <_Rv>[];
     try {
       final dn = await Adm.get('dandana_items?select=id,text&trainee_id=eq.$tid&sent_on=eq.$day');
@@ -249,6 +308,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         'title': _t.text,
         'sub_title': _u.text,
         'summary': {...prev, 'cells': fin, 'metrics': mt, 'next': nx},
+        'draft': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
       try {
