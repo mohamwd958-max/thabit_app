@@ -6,7 +6,7 @@ import 'waves.dart';
 import 'ui.dart';
 import '../theme.dart';
 
-/// Dashboard page: Open / Overall / Employees / Waves / Revision, same order as the website.
+/// Dashboard page: Open / Overall / Employees / Batches / Archive, same order as the website.
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
   @override
@@ -21,7 +21,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ['Open', 'Overall', 'Employees', 'Waves'];
+    final tabs = ['Open', 'Overall', 'Employees', 'Batches', 'Archive'];
     return Column(children: [
       SizedBox(
         height: 46,
@@ -44,6 +44,7 @@ class _DashboardPageState extends State<DashboardPage> {
           const OverallTab(),
           const EmployeesTab(),
           const WavesTab(),
+          _soon('Archive — جاري البناء (هتتفعّل أرشفة تلقائية أسبوعية بعد ٣٠ يوم)'),
         ]),
       ),
     ]);

@@ -72,7 +72,6 @@ class _AdminScreenState extends State<AdminScreen> {
     ('arc', 'Archive', Icons.star_border),
     ('space', 'Space', Icons.window_outlined),
     ('dlog', 'Dev log', Icons.outlined_flag),
-    ('ai', 'Assistant', Icons.smart_toy_outlined),
     ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ];
   static const _bucketItems = <(String, String)>[
