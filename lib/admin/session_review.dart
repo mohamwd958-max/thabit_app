@@ -128,7 +128,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         'n': _n.text, 'd': _d.text, 's': _s.text, 'e': _e.text, 't': _t.text, 'u': _u.text,
         'mt': {for (final k in _mt.keys) k: _mt[k]!.text},
         'cells': _cells.map((c) => c.text).toList(),
-        'route': {'style': _route.style, 'items': _route.items.map((c) => c.text).toList(), 'done': _route.done.map((c) => c.text).toList()},
+        'route': {'style': _route.style, 'items': _route.items.map((c) => c.text).toList(), 'done': _route.done.map((c) => c.text).toList(), 'n_items': _route.nxt.map((c) => c.text).toList()},
         'al': _autoLogged.toList(),
       };
 

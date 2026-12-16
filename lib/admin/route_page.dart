@@ -72,11 +72,11 @@ class _RoutePageState extends State<RoutePage> {
             Expanded(
               child: SingleChildScrollView(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  RouteEditor(data: d, doneLabel: '✅ اللي عملناه في اليوم', itemsLabel: '🎯 المطلوب في اليوم'),
+                  RouteEditor(data: d, doneLabel: '✅ اللي عملناه في اليوم', itemsLabel: '🎯 المطلوب في اليوم', nextLabel: '➡ بعد كده (اليوم)'),
                   if (ses != null) ...[
                     const Divider(color: kGbd, height: 28),
                     Text('جلسة ${ss(ses['session_number'])} (النص التاني من الخلية)', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13)),
-                    RouteEditor(data: sd, compact: true, doneLabel: '✅ اللي عملناه في الجلسة', itemsLabel: '🎯 المطلوب من الجلسة'),
+                    RouteEditor(data: sd, compact: true, doneLabel: '✅ اللي عملناه في الجلسة', itemsLabel: '🎯 المطلوب من الجلسة', nextLabel: '➡ بعد كده (الجلسة)'),
                   ],
                 ]),
               ),
@@ -128,6 +128,7 @@ class _RoutePageState extends State<RoutePage> {
                         ]),
                         for (final t in RouteData.from(r['dayRoute']).doneTexts) Text('✅ $t', style: const TextStyle(color: Th.cream, fontSize: 12.5)),
                         for (final t in RouteData.from(r['dayRoute']).texts) Text('🎯 $t', style: const TextStyle(color: Th.cream, fontSize: 12.5)),
+                        for (final t in RouteData.from(r['dayRoute']).nextTexts) Text('➡ $t', style: const TextStyle(color: Th.cream, fontSize: 12.5)),
                         if (r['ses'] != null && (r['ses'] as Map)['route'] != null) ...[
                           for (final t in RouteData.from((r['ses'] as Map)['route']).doneTexts) Text('   ↳ ✅ $t', style: const TextStyle(color: kInk2, fontSize: 12)),
                           for (final t in RouteData.from((r['ses'] as Map)['route']).texts) Text('   ↳ 🎯 $t', style: const TextStyle(color: kInk2, fontSize: 12)),
