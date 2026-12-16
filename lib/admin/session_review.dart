@@ -84,14 +84,10 @@ class SessionOps {
   static Future<void> drop(dynamic id) => Adm.patch('session_live?id=eq.$id', {'status': 'dropped', 'updated_at': DateTime.now().toUtc().toIso8601String()});
 }
 
-class _Rv {
-  bool on = true;
-  String source = 'free', subject = '', content = '';
-  String? ref;
-  final TextEditingController sc = TextEditingController(), cc = TextEditingController();
-}
-
-/// Session review (approve a finished session): number, time, titles, metrics, log cells, flags and the "revise what?" list.
+/// Session review (approve a finished session): number, time, titles, metrics, log cells and flags.
+/// (the old "يراجع على إيه" list was removed — what it used to pick up (new dandana/dictionary/resources
+/// entries made during the session) now auto-logs into the private Log cells below instead, and is never
+/// sent to the student on its own; the trainer sends things to the student manually, separately.)
 class SessionReviewPage extends StatefulWidget {
   final String id;
   final String name;
@@ -108,9 +104,9 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
   List<TextEditingController> _cells = [];
   List<Map<String, dynamic>> _flags = [];
   List<Map<String, dynamic>> _prev = [];
-  final List<_Rv> _rv = [];
+  final Set<String> _autoLogged = {};
   String _msg = '';
-  bool _busy = false, _rvLoaded = false;
+  bool _busy = false;
   Timer? _saveT;
   String? _lastDraftStr;
 
@@ -133,7 +129,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         'mt': {for (final k in _mt.keys) k: _mt[k]!.text},
         'cells': _cells.map((c) => c.text).toList(),
         'route': {'style': _route.style, 'items': _route.items.map((c) => c.text).toList(), 'done': _route.done.map((c) => c.text).toList()},
-        'rv': _rv.map((q) => {'on': q.on, 'source': q.source, 'ref': q.ref, 'subject': q.sc.text, 'content': q.cc.text}).toList(),
+        'al': _autoLogged.toList(),
       };
 
   void _autoTick() {
@@ -188,23 +184,12 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         final cells = ((x['summary'] is Map ? (x['summary'] as Map)['cells'] : null) as List?) ?? [];
         _cells = cells.map((c) => TextEditingController(text: ss(c))).toList();
       }
-      if (dm?['rv'] is List) {
-        final out = (dm!['rv'] as List).map((e) {
-          final mm = Map<String, dynamic>.from(e as Map);
-          final q = _Rv()
-            ..on = mm['on'] != false
-            ..source = ss(mm['source'])
-            ..ref = mm['ref'] == null ? null : ss(mm['ref']);
-          q.sc.text = ss(mm['subject']);
-          q.cc.text = ss(mm['content']);
-          return q;
-        }).toList();
-        _rv.addAll(out);
-        _rvLoaded = true;
+      if (dm?['al'] is List) {
+        _autoLogged.addAll((dm!['al'] as List).map((e) => ss(e)));
       }
       if (mounted) setState(() {});
       _lastDraftStr = jsonEncode(_draftMap());
-      _loadExtras(x, buildRv: dm?['rv'] is! List);
+      _loadExtras(x);
     } catch (e) {
       if (mounted) setState(() => _msg = '❌ $e');
     }
@@ -212,7 +197,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
 
   String _plain(String v) => v.replaceAll(RegExp(r'<\s*br\s*/?>|</(p|div|li)>', caseSensitive: false), '\n').replaceAll(RegExp(r'<[^>]+>'), '').replaceAll('&nbsp;', ' ');
 
-  Future<void> _loadExtras(Map<String, dynamic> x, {bool buildRv = true}) async {
+  Future<void> _loadExtras(Map<String, dynamic> x) async {
     final tid = x['trainee_id'], day = x['day'];
     try {
       final f = await Adm.get('trainer_flags?select=id,note,kind&trainee_id=eq.$tid&done=eq.false&order=id.desc');
@@ -225,37 +210,47 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         if (mounted) setState(() => _prev = pv.where((e) => ss(e['day']) == d0).map((e) => Map<String, dynamic>.from(e as Map)).toList());
       }
     } catch (_) {}
-    if (!buildRv) { if (mounted) setState(() => _rvLoaded = true); return; }
-    final out = <_Rv>[];
+    // things added during the session (dandana / dictionary / resources) auto-log into the
+    // private Log cells below as "this was done" — never sent to the student on their own.
+    final autoLines = <String>[];
     try {
       final dn = await Adm.get('dandana_items?select=id,text&trainee_id=eq.$tid&sent_on=eq.$day');
       for (final d in (dn as List? ?? [])) {
-        out.add(_Rv()..source = 'dandana'..ref = ss(d['id'])..subject = 'دندنة'..content = ss(d['text']));
+        final key = 'dd:${ss(d['id'])}';
+        if (_autoLogged.contains(key)) continue;
+        _autoLogged.add(key);
+        final t = ss(d['text']).trim();
+        if (t.isNotEmpty) autoLines.add('دندنة: $t');
       }
-      final nt = await Adm.get('trainee_notes?select=list_key,text&trainee_id=eq.$tid&entry_date=eq.$day&deleted_at=is.null');
+      final nt = await Adm.get('trainee_notes?select=id,list_key,text&trainee_id=eq.$tid&entry_date=eq.$day&deleted_at=is.null');
       for (final n in (nt as List? ?? [])) {
         if (n['list_key'] == 'qol') {
           for (var l in _plain(ss(n['text'])).split('\n')) {
             l = l.trim();
             if (l.isEmpty) continue;
             final en = l.split('|').first.trim();
-            if (en.isNotEmpty) out.add(_Rv()..source = 'ydict'..ref = en..subject = 'قاموسك'..content = en);
+            if (en.isEmpty) continue;
+            final key = 'qol:${ss(n['id'])}:$en';
+            if (_autoLogged.contains(key)) continue;
+            _autoLogged.add(key);
+            autoLines.add('قاموسك: اتضافت كلمة "$en"');
           }
         } else {
           var t = _plain(ss(n['text'])).replaceAll(RegExp(r'\s+'), ' ').trim();
           if (t.length > 60) t = t.substring(0, 60);
-          if (t.isNotEmpty) out.add(_Rv()..source = 'resources'..subject = 'الموارد'..content = t);
+          if (t.isEmpty) continue;
+          final key = 'res:${ss(n['id'])}';
+          if (_autoLogged.contains(key)) continue;
+          _autoLogged.add(key);
+          autoLines.add('الموارد: اتضاف "$t"');
         }
       }
     } catch (_) {}
-    for (final q in out) {
-      q.sc.text = q.subject;
-      q.cc.text = q.content;
-    }
-    if (mounted) {
+    if (autoLines.isNotEmpty && mounted) {
       setState(() {
-        _rv.addAll(out);
-        _rvLoaded = true;
+        for (final l in autoLines) {
+          if (!_cells.any((c) => c.text.trim() == l)) _cells.add(TextEditingController(text: l));
+        }
       });
     }
   }
@@ -314,17 +309,6 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         'draft': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
-      try {
-        final sent = _rv.where((q) => q.on && q.cc.text.trim().isNotEmpty).map((q) => {'trainee_id': tid, 'session_id': widget.id, 'day': day, 'source': q.source, 'ref': q.ref, 'subject': q.sc.text.trim().isEmpty ? null : q.sc.text.trim(), 'content': q.cc.text.trim()}).toList();
-        if (sent.isNotEmpty) {
-          await Adm.post('review_items', sent);
-          await Adm.post('notifications', [
-            {'trainee_id': tid, 'kind': 'badge', 'title': 'مراجعة', 'body': '', 'meta': {'category': 'general', 'persist': '24h', 'silent': true, 'badge': {'compass': 1}}}
-          ]);
-        }
-      } catch (e) {
-        _msg = '⚠ الجلسة اتحفظت بس المراجعة ما اتبعتتش: $e';
-      }
       try {
         await Adm.rpc('admin_session_sync', {'p_tid': tid});
       } catch (_) {}
@@ -424,21 +408,6 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
               if (_flags.isEmpty) const Hint('مفيش حاجة متسجّلة. بتضيفها من زرار ⚠ جوّه الجلسة.'),
               for (final f in _flags) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('${f['kind'] == 'next' ? '➡ المرة الجاية: ' : '⚠ '}${ss(f['note']).isEmpty ? '(صوت)' : ss(f['note'])}', style: const TextStyle(color: Th.cream, fontSize: 13))),
               const SizedBox(height: 12),
-              const Text('📌 يراجع على إيه؟ (بتروح للطالب في البوصلة بعد ما تعتمد)', style: TextStyle(color: kInk2, fontSize: 12)),
-              if (!_rvLoaded) const Hint('جاري تحميل اللي اتضاف النهارده…'),
-              if (_rvLoaded && _rv.isEmpty) const Hint('مفيش حاجة اتضافت النهارده. ضيف بإيدك.'),
-              for (var k = 0; k < _rv.length; k++)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(children: [
-                    Checkbox(value: _rv[k].on, activeColor: kAc, onChanged: (v) => setState(() => _rv[k].on = v ?? false)),
-                    SizedBox(width: 92, child: TextField(controller: _rv[k].sc, style: const TextStyle(color: Th.cream), decoration: _dec('الموضوع'))),
-                    const SizedBox(width: 6),
-                    Expanded(child: TextField(controller: _rv[k].cc, style: const TextStyle(color: Th.cream), decoration: _dec('المحتوى'))),
-                    IconButton(onPressed: () => setState(() => _rv.removeAt(k)), icon: const Icon(Icons.close, color: kInk2, size: 18)),
-                  ]),
-                ),
-              TextButton(onPressed: () => setState(() => _rv.add(_Rv())), child: const Text('+ ضيف خلية (موضوع + محتوى)')),
               if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_msg, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))),
               Wrap(spacing: 8, runSpacing: 8, children: [_btn('اعتمد الجلسة', _approve, ac: true), _btn('امسح الجلسة', _drop, danger: true), _btn('بعدين', () => Navigator.of(context).pop())]),
             ]),
