@@ -144,19 +144,19 @@ class _DevicePageState extends State<DevicePage> {
     setState(() => _recording = true);
   }
 
-  Future<void> _stop() async {
+  Future<void> _stop([String? dev]) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: const Color(0xFF1B1B1F),
         title: const Text('إيقاف إجباري', style: TextStyle(color: Th.cream)),
-        content: Text('هيتم طرد $_name من كل الأجهزة فورًا${_mock ? ' وإلغاء كل لينكات الـMock' : ''}. هيحتاج يسجّل دخول من جديد.', style: const TextStyle(color: kInk2)),
+        content: Text(dev != null ? 'هيتم طرد $_name من الجهاز ده بس. باقي أجهزته مش هتتأثر.' : 'هيتم طرد $_name من كل الأجهزة فورًا${_mock ? ' وإلغاء كل لينكات الـMock' : ''}. هيحتاج يسجّل دخول من جديد.', style: const TextStyle(color: kInk2)),
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('إيقاف', style: TextStyle(color: Color(0xFFF87171))))],
       ),
     );
     if (ok != true) return;
     try {
-      final n = await Adm.rpc('admin_force_stop', {'p_trainee': _id});
+      final n = await Adm.rpc('admin_force_stop', {'p_trainee': _id, if (dev != null) 'p_device': dev});
       _toast('اتوقف ✓ ($n جلسة اتقفلت)');
       _load();
     } catch (e) {
@@ -214,7 +214,7 @@ class _DevicePageState extends State<DevicePage> {
         Row(children: [
           Icon(Icons.smartphone, color: online ? kAc : kInk2, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text(ss(d['model']).isEmpty ? 'جهاز غير معروف' : ss(d['model']), textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
+          Expanded(child: Text(ss(d['model']).isEmpty ? 'الموديل مخبّي (المتصفح ما بيقولوش)' : ss(d['model']), textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
           Text(_ago(d['last_seen']), style: TextStyle(color: online ? kAc : kInk2, fontSize: 12)),
         ]),
         ln('النظام', ss(d['os'])),
@@ -226,6 +226,8 @@ class _DevicePageState extends State<DevicePage> {
         ln('IP', ss(d['ip'])),
         ln('الشاشة', ss(d['screen'])),
         ln('أول ظهور', ss(d['first_seen']).split('T').first),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => _stop(ss(d['device_id'])), icon: const Icon(Icons.block, size: 16, color: Color(0xFFF87171)), label: const Text('إيقاف إجباري للجهاز ده', style: TextStyle(color: Color(0xFFF87171), fontSize: 12.5)))),
       ]),
     );
   }
@@ -243,8 +245,6 @@ class _DevicePageState extends State<DevicePage> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 _btn(Icons.chat_bubble_outline, 'رسالة على الشاشة', _popup),
                 _btn(_recording ? Icons.stop_circle : Icons.mic_none, _recording ? 'إيقاف وإرسال' : 'رسالة صوتية (تشتغل لوحدها)', _voice, c: _recording ? const Color(0xFFF87171) : null),
-                _btn(Icons.help_outline, 'اسأله', _question),
-                _btn(Icons.block, 'إيقاف إجباري', _stop, c: const Color(0xFFF87171)),
                 if (_mock) _btn(Icons.share, 'Share', _share, c: kAc),
               ]),
               const SizedBox(height: 6),
