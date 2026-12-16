@@ -293,7 +293,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
           child: Row(children: [
             CircleAvatar(radius: 17, backgroundColor: const Color(0x1FFFFFFF), child: Text(nm.trim().isEmpty ? '?' : nm.trim()[0].toUpperCase(), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800))),
             const SizedBox(width: 12),
-            Expanded(child: Text(nm, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Th.cream))),
+            Expanded(child: Text(r['global_no'] == null ? nm : '$nm  ·  #${r['global_no']}${r['wave_no'] != null ? ' (B${r['wave_id']}-${r['wave_no']})' : ''}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Th.cream))),
             if (_isNew(r)) Container(margin: const EdgeInsetsDirectional.only(end: 6), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: const Color(0xFF16A34A), borderRadius: BorderRadius.circular(99)), child: Text('NEW${_logins.containsKey(id) ? '' : ' · بدون حساب'}', style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800))),
             Container(margin: const EdgeInsetsDirectional.only(end: 8), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(borderRadius: BorderRadius.circular(99), border: Border.all(color: kGbd)), child: Text(_waveName(r), style: const TextStyle(color: kInk2, fontSize: 10.5))),
             Container(width: 10, height: 10, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),

@@ -600,8 +600,26 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اكتب المبلغ الجديد.', ctx: {'await': 'expamt', 'eid': ss(d['eid'])}, options: [_o('رجوع', 'exp_edit')]);
         return;
       case 'menu':
-        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('ما اتسجّلوش', 'um_list'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list'), _o('حجز الجدية', 'dep_list'), _o('المصاريف', 'exp_edit')]);
+        await Asst.say('تحب نعمل إيه؟', options: [_o('مراجعة المدفوعات', 'pay_now'), _o('تفاصيل طالب', 'details'), _o('جلسات النهارده', 'dc_list'), _o('ما اتسجّلوش', 'um_list'), _o('ترقيم الطلبة', 'num'), _o('تعديل المواعيد', 'sch_list'), _o('خطط الأسبوع', 'wk_plan_list'), _o('حجز الجدية', 'dep_list'), _o('المصاريف', 'exp_edit')]);
         return;
+      case 'num':
+      case 'num_set':
+        {
+        if (ss(d['sid']).isNotEmpty && a == 'num_set') {
+          final r = await Adm.rpc('admin_assign_number', {'p_id': ss(d['sid'])});
+          await Asst.say('${ss(d['name'])} ← رقم ${ss(r is Map ? r['global_no'] : '')}${r is Map && r['wave_no'] != null ? ' (في الـ Batch: ${r['wave_no']})' : ''} ✓');
+        }
+        final all = (await Adm.get('basic_info?select=id,trainee,global_no,wave_no,wave_id,joining_date&order=global_no.asc.nullsfirst&limit=1000') as List).map((e) => Map<String, dynamic>.from(e as Map)).where((x) => ss(x['trainee']).toLowerCase().trim() != 'thabit mock').toList();
+        final un = all.where((x) => x['global_no'] == null).toList()..sort((x, y) => ss(x['joining_date']).compareTo(ss(y['joining_date'])));
+        final done = all.where((x) => x['global_no'] != null).toList();
+        final have = done.isEmpty ? '' : '\nالمترقّمين: ${done.map((x) => '#${x['global_no']} ${ss(x['trainee'])}').join(' · ')}';
+        if (un.isEmpty) {
+          await Asst.say('كل الطلبة مترقّمين ✓$have', options: [_o('القايمة', 'menu')]);
+          return;
+        }
+        await Asst.say('مين اللي دخل ${done.isEmpty ? 'أول واحد' : 'بعد #${done.length}'}؟ دوس على اسمه — الأرقام ثابتة ومش بتتكرر حتى لو حد مشي.$have', options: [for (final x in un.take(40)) _o(ss(x['trainee']), 'num_set', {'sid': ss(x['id']), 'name': ss(x['trainee'])})]);
+        return;
+        }
       case 'pay_now':
         return Asst.payOpening(_perNow(), kind: 'pay_manual');
       case 'none':
