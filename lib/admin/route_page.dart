@@ -62,18 +62,25 @@ class _RoutePageState extends State<RoutePage> {
       isScrollControlled: true,
       backgroundColor: const Color(0xFF141416),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (c) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(c).viewInsets.bottom),
-        child: SingleChildScrollView(
+      builder: (c) => SizedBox(
+        height: MediaQuery.of(c).size.height * 0.88,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(c).viewInsets.bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(ss(r['day']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 10),
-            RouteEditor(data: d, doneLabel: '✅ اللي عملناه في اليوم', itemsLabel: '🎯 المطلوب في اليوم'),
-            if (ses != null) ...[
-              const Divider(color: kGbd, height: 28),
-              Text('جلسة ${ss(ses['session_number'])} (النص التاني من الخلية)', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13)),
-              RouteEditor(data: sd, compact: true, doneLabel: '✅ اللي عملناه في الجلسة', itemsLabel: '🎯 المطلوب من الجلسة'),
-            ],
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  RouteEditor(data: d, doneLabel: '✅ اللي عملناه في اليوم', itemsLabel: '🎯 المطلوب في اليوم'),
+                  if (ses != null) ...[
+                    const Divider(color: kGbd, height: 28),
+                    Text('جلسة ${ss(ses['session_number'])} (النص التاني من الخلية)', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13)),
+                    RouteEditor(data: sd, compact: true, doneLabel: '✅ اللي عملناه في الجلسة', itemsLabel: '🎯 المطلوب من الجلسة'),
+                  ],
+                ]),
+              ),
+            ),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: FilledButton(onPressed: () => Navigator.pop(c, true), style: FilledButton.styleFrom(backgroundColor: kAc, foregroundColor: const Color(0xFF04231A)), child: const Text('حفظ'))),
