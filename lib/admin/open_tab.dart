@@ -229,7 +229,7 @@ class _OpenTabState extends State<OpenTab> {
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 30), children: [
         if (_err.isNotEmpty) Text('❌ $_err', style: const TextStyle(color: Color(0xFFFF8A8A))),
         if (!_loaded && _err.isEmpty) const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator(color: Th.cream))),
-        if (_loaded && all.isEmpty) const Padding(padding: EdgeInsets.only(top: 14), child: Hint('مفيش حاجة مفتوحة. كل الجلسات اتقفلت ✅')),
+        if (_loaded && all.isEmpty) const Padding(padding: EdgeInsets.only(top: 14), child: Hint('There are no open sessions. Everything is closed ✅')),
         for (final e in all) _item(e.$1, e.$2),
       ]),
     );

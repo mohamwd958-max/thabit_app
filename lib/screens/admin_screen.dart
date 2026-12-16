@@ -301,19 +301,17 @@ class _AdminScreenState extends State<AdminScreen> {
               child: Row(textDirection: TextDirection.ltr, children: [
                 Image.asset('assets/logo_white.png', width: 30, height: 30),
                 const Spacer(),
-                const LangButton(),
-                IconButton(onPressed: widget.onLogout, tooltip: t('logout'), icon: const Icon(Icons.logout, size: 20, color: Th.muted)),
               ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
               child: Row(children: [
-                Text(t('admin_title'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Th.cream)),
+                const Text('Admin dashboard', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Th.cream)),
                 const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(color: const Color(0x2622C55E), borderRadius: BorderRadius.circular(10)),
-                  child: Text(t(widget.session.role == 'admin' ? 'role_admin' : 'role_trainer'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF4ADE80))),
+                  child: Text(widget.session.role == 'admin' ? 'Admin' : 'Trainer', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF4ADE80))),
                 ),
               ]),
             ),

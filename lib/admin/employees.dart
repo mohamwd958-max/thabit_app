@@ -402,7 +402,7 @@ class _EmployeesTabState extends State<EmployeesTab> {
           TextField(
             onChanged: (v) => setState(() => _q = v),
             style: const TextStyle(color: Th.cream),
-            decoration: InputDecoration(hintText: 'ابحث عن طالب…', hintStyle: const TextStyle(color: kInk2), filled: true, fillColor: const Color(0x14FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd))),
+            decoration: InputDecoration(hintText: 'Search for a trainee…', hintStyle: const TextStyle(color: kInk2), filled: true, fillColor: const Color(0x14FFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: kGbd))),
           ),
           const SizedBox(height: 10),
           if (_err.isNotEmpty) Text('❌ $_err', style: const TextStyle(color: Color(0xFFFF8A8A))),

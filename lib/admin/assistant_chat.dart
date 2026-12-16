@@ -817,7 +817,7 @@ class _AsstPageState extends State<AsstPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('المساعد', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)), actions: [IconButton(onPressed: _busy ? null : () => _run(() => _act('menu', {})), icon: const _Dots5())]),
+      appBar: AppBar(title: const Text('Assistant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)), actions: [IconButton(onPressed: _busy ? null : () => _run(() => _act('menu', {})), icon: const _Dots5())]),
       body: Column(children: [
         Expanded(
           child: _loading
