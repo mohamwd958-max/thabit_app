@@ -94,6 +94,31 @@ class _ProfilePageState extends State<ProfilePage> {
     if (mounted) setState(() => _loading = false);
   }
 
+  Future<void> _setStatus(String k) async {
+    if (k == 'active') return _patch({'status_as_of_today': k, 'status_reason': null});
+    final c = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        backgroundColor: Th.card,
+        title: const Text('ليه بتغيّر الحالة؟', style: TextStyle(color: Th.cream)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('السبب هيظهر للطالب في صفحة الحالة. سيبه فاضي لو مش عايز تكتب سبب.', style: TextStyle(color: Th.cream, fontSize: 13)),
+          const SizedBox(height: 10),
+          TextField(controller: c, maxLines: 3, minLines: 2, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'السبب (اختياري)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => c.text = 'payment', child: const Text('عدم دفع')),
+          TextButton(onPressed: () => Navigator.pop(dc, true), child: const Text('تأكيد')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    final w = c.text.trim();
+    await _patch({'status_as_of_today': k, 'status_reason': w.isEmpty ? null : w});
+  }
+
   Future<void> _patch(Map<String, dynamic> body, [String ok = 'اتحفظ ✓']) async {
     if (_busy) return;
     setState(() { _busy = true; _msg = 'بيتحفظ…'; });
@@ -207,7 +232,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final att = ss(r['attendance_type']).toLowerCase().startsWith('part') ? 'part' : 'full';
     return Column(children: [
       ACard(title: 'حالة الحساب · Status', children: [
-        _seg(_accSt, (k) => cur == k, (k) => _patch({'status_as_of_today': k})),
+        _seg(_accSt, (k) => cur == k, (k) => _setStatus(k)),
         _lab('النوع · Type'),
         _seg(const [['full', 'Full-timer'], ['part', 'Part-timer']], (k) => att == k, (k) => _patch({'attendance_type': k})),
         _lab('الرتبة · Rank'),

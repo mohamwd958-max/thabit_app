@@ -302,6 +302,10 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('اتحفظت الملاحظة ✓');
         return _ask(ss(ctx['sid']), ss(ctx['p']), (ctx['q'] as List?)?.map((e) => '$e').toList() ?? []);
       }
+      if (ctx['await'] == 'streason') {
+        final qq = (ctx['q'] as List?)?.map((e) => '$e').toList() ?? <String>[];
+        return _actSt(ss(ctx['sid']), ss(ctx['v']), t, ctx['hasq'] == true ? {'q': qq} : {}, ss(ctx['p']), qq);
+      }
       if (ctx['await'] == 'plan') return _savePlan(ss(ctx['sid']), t);
       if (ctx['await'] == 'wnote') {
         await Adm.patch('weekly_plans?id=eq.${ctx['pid']}', {'outcome_note': t});
@@ -393,6 +397,13 @@ class _AsstPageState extends State<AsstPage> {
     await Adm.rpc('admin_placement_decide', {'p_id': int.parse(id), 'p_accept': true, 'p_reply': reply});
     await Adm.patch('placement_requests?id=eq.$id', {'paid_amount': amt});
     await Asst.say(full ? 'اتقبل ✓ دفع كامل ${_n(amt)} ج واتبعت له الشكر.' : 'اتقبل ✓ دفع جزئي ${_n(amt)} ج (باقي ${_n(500 - amt)}) واتبعت له الرد.', options: [_o('طلب تاني', 'dep_list'), _o('خلاص', 'menu')]);
+  }
+
+  Future<void> _actSt(String sid, String v, String why, Map<String, dynamic> d, String p, List<String> q) async {
+    final w = why.trim();
+    await Adm.patch('basic_info?id=eq.$sid', {'status_as_of_today': v, 'status_reason': (v == 'Active' || w.isEmpty) ? null : w});
+    await Asst.say('الستاتس بقى $v ✓');
+    return d.containsKey('q') ? _next(p, q) : _act('stu', {'sid': sid});
   }
 
   Future<void> _ask(String sid, String p, List<String> q) async {
@@ -642,9 +653,13 @@ class _AsstPageState extends State<AsstPage> {
         await Asst.say('الستاتس الجديد؟', options: [for (final v in ['Active', 'Paused', 'Past', 'Pending']) _o(v, 'setst', {...d, 'v': v})]);
         return;
       case 'setst':
-        await Adm.patch('basic_info?id=eq.$sid', {'status_as_of_today': ss(d['v'])});
-        await Asst.say('الستاتس بقى ${ss(d['v'])} ✓');
-        return d.containsKey('q') ? _next(p, q) : _act('stu', {'sid': sid});
+        if (ss(d['v']) != 'Active') {
+          await Asst.say('ليه بتغيّره لـ ${ss(d['v'])}؟ اكتب السبب (هيظهر للطالب)، أو اختار.', ctx: {'await': 'streason', 'sid': sid, 'v': ss(d['v']), 'q': q, 'p': p, 'hasq': d.containsKey('q')}, options: [_o('عدم دفع', 'setst_go', {...d, 'why': 'payment'}), _o('من غير سبب', 'setst_go', {...d, 'why': ''}), _o('رجوع', 'st', d)]);
+          return;
+        }
+        return _actSt(sid, 'Active', '', d, p, q);
+      case 'setst_go':
+        return _actSt(sid, ss(d['v']), ss(d['why']), d, p, q);
       case 'details':
         final all = ((await Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=1000')) as List).where((s) => Asst._isActive(s as Map)).map((e) => Map<String, dynamic>.from(e as Map)).take(12).toList()
           ..sort((x, y) => ss(x['trainee']).toLowerCase().compareTo(ss(y['trainee']).toLowerCase()));
@@ -676,9 +691,17 @@ class _AsstPageState extends State<AsstPage> {
     if (ex.isNotEmpty) {
       await Adm.patch('daily_supply?id=eq.${ex.first['id']}', {'total_minutes': mins});
     } else {
-      await Adm.post('daily_supply', {'trainee_id': sid, 'supply_date': today, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono'});
+      final l = await Adm.get('daily_supply?select=session_number&trainee_id=eq.$sid&order=session_number.desc.nullslast&limit=1') as List;
+      final no = (l.isEmpty ? 0 : (num.tryParse(ss(l.first['session_number'])) ?? 0).toInt()) + 1;
+      await Adm.post('daily_supply', {'trainee_id': sid, 'supply_date': today, 'session_number': no, 'total_minutes': mins, 'parts_count': 1, 'session_type': 'mono'});
     }
-    await Asst.say('اتسجّلت الجلسة: $mins دقيقة ✓');
+    // never trust the write: read it back from the database before saying it is recorded
+    final chk = await Adm.get('daily_supply?trainee_id=eq.$sid&supply_date=eq.$today&select=total_minutes,session_number&limit=1') as List;
+    if (chk.isEmpty || (num.tryParse(ss(chk.first['total_minutes'])) ?? 0).toInt() != mins) {
+      await Asst.say('❌ حاولت أسجّل $mins دقيقة بس لما راجعت قاعدة البيانات ملقيتش الجلسة متسجّلة. جرّب تاني.');
+    } else {
+      await Asst.say('اتسجّلت الجلسة وراجعتها في قاعدة البيانات: $mins دقيقة · جلسة رقم ${ss(chk.first['session_number'])} ✓');
+    }
     return day.isEmpty ? Asst.postDayList(force: true) : Asst.postPastList();
   }
 

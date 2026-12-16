@@ -289,6 +289,9 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
       } else {
         await Adm.post('daily_supply', {'trainee_id': tid, 'supply_date': day, ...body});
       }
+      // verify the session really exists in the database before going on
+      final chk = await Adm.get('daily_supply?select=id,total_minutes&trainee_id=eq.$tid&supply_date=eq.$day&limit=1');
+      if (chk is! List || chk.isEmpty) throw 'الجلسة ما اتسجّلتش في قاعدة البيانات، جرّب تاني';
       final fin = _cells.map((c) => c.text.trim()).where((c) => c.isNotEmpty).toList();
       final mt = <String, num>{};
       _mt.forEach((k, c) {
