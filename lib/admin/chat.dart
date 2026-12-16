@@ -25,6 +25,15 @@ String mediaUrl(Map m) {
 DateTime tOf(dynamic v) => (DateTime.tryParse('$v') ?? DateTime.now()).toLocal();
 String hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 String dayOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+/// Paragraph direction by the first strong letter: it starts Arabic → the whole line stays right-to-left (English words and ? ! . sit correctly inside it), starts English → left-to-right.
+TextDirection dirOf(String t) {
+  for (final r in t.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) || (r >= 0xFB1D && r <= 0xFEFF)) return TextDirection.rtl;
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return TextDirection.ltr;
+  }
+  return TextDirection.rtl;
+}
+
 String prevOf(Map m) {
   final k = ss(m['kind']);
   if (k == 'audio') return 'رسالة صوتية';
@@ -894,7 +903,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
       );
     } else {
       final txt = ss(mk['ed']).isNotEmpty ? ss(mk['ed']) : ss(m['body']);
-      body = SelectableText(txt, textDirection: null, style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.45));
+      body = SelectableText(txt, textDirection: dirOf(txt), textAlign: TextAlign.start, style: const TextStyle(color: Th.cream, fontSize: 14.5, height: 1.45));
     }
     final reacts = [ss(mk['rt']), ss(mk['rr'])].where((e) => e.isNotEmpty).toList();
     return KeyedSubtree(key: _keys.putIfAbsent(id, () => GlobalKey()), child: _Swipe(
@@ -993,7 +1002,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
                   GestureDetector(onTap: _recFinish, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.stop_circle_outlined, color: Th.cream, size: 24))),
                 ]),
               )
-            : TextField(controller: _c, minLines: 1, maxLines: 5, onChanged: (_) { _keyAt = DateTime.now(); setState(() {}); }, style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
+            : TextField(controller: _c, textDirection: dirOf(_c.text), textAlign: TextAlign.start, minLines: 1, maxLines: 5, onChanged: (_) { _keyAt = DateTime.now(); setState(() {}); }, style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'اكتب رسالة…', hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11)));
     final hasText = _c.text.trim().isNotEmpty || _recording || _reviewPath != null;
     return Directionality(
       textDirection: TextDirection.ltr,

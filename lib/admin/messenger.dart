@@ -41,6 +41,8 @@ class _MessengerPageState extends State<MessengerPage> {
     super.dispose();
   }
 
+  List<Map<String, dynamic>> _reacts = [];
+
   Future<void> _load() async {
     try {
       final r = await Future.wait([
@@ -50,6 +52,7 @@ class _MessengerPageState extends State<MessengerPage> {
         Adm.get('msg_profiles?select=*&limit=2000').catchError((_) => []),
         Adm.get('msg_conv_meta?select=*&archived=eq.true&limit=2000').catchError((_) => []),
         Adm.get('msg_status?select=*&expires_at=gt.${Uri.encodeComponent(DateTime.now().toUtc().toIso8601String())}&order=created_at.asc&limit=500').catchError((_) => []),
+        Adm.get('trainee_msg_marks?select=trainee_id,message_id,side,emoji,created_at&kind=eq.react&order=created_at.desc&limit=400').catchError((_) => []),
       ]);
       if (!mounted) return;
       setState(() {
@@ -59,6 +62,7 @@ class _MessengerPageState extends State<MessengerPage> {
         _prof = {for (final x in (r[3] as List)) ss(x['trainee']): Map<String, dynamic>.from(x as Map)};
         _arch = {for (final x in (r[4] as List)) ss(x['trainee'])};
         _st = (r[5] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _reacts = (r[6] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _err = '';
       });
     } catch (e) {
@@ -150,6 +154,18 @@ class _MessengerPageState extends State<MessengerPage> {
     final ids = {for (final s in _students) ss(s['trainee']): '${s['id']}'};
     final names = <String>{...by.keys, ..._students.where((s) => ss(s['status_as_of_today']).toLowerCase().startsWith('active')).map((s) => ss(s['trainee']))}..removeWhere((n) => n.isEmpty);
     int un(String n) => (by[n] ?? []).where((m) => m['sender'] == 'trainee' && m['read_at'] == null).length;
+    /// WhatsApp style: when the newest thing in the chat is a reaction, the list says who reacted to what.
+    String? reactLine(String n, List<Map<String, dynamic>> ms, String? id) {
+      if (id == null) return null;
+      final rs = _reacts.where((x) => ss(x['trainee_id']) == id).toList();
+      if (rs.isEmpty) return null;
+      final r = rs.first;
+      if (ss(r['created_at']).compareTo(ss(ms.last['created_at'])) <= 0) return null;
+      final m = ms.where((x) => '${x['id']}' == ss(r['message_id'])).toList();
+      final t = m.isEmpty ? '' : prevOf(m.first);
+      final who = ss(r['side']) == 'trainer' ? 'أنت' : n;
+      return '$who تفاعل ${ss(r['emoji'])} على «${t.length > 28 ? '${t.substring(0, 28)}…' : t}»';
+    }
     String last(String n) => (by[n] ?? []).isEmpty ? '' : ss(by[n]!.last['created_at']);
     final archivedCount = names.where(_arch.contains).length;
     final list = names.where((n) => _showArch == _arch.contains(n)).where((n) => _q.isEmpty || n.toLowerCase().contains(_q.toLowerCase()) || ss(_prof[n]?['nickname']).toLowerCase().contains(_q.toLowerCase())).toList()
@@ -185,7 +201,7 @@ class _MessengerPageState extends State<MessengerPage> {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(ss(_prof[n]?['nickname']).isEmpty ? n : '${_prof[n]!['nickname']}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
                   if (ss(_prof[n]?['nickname']).isNotEmpty) Text(n, style: const TextStyle(color: kInk2, fontSize: 11)),
-                  Text((by[n] ?? []).isEmpty ? 'مفيش رسايل' : '${by[n]!.last['sender'] == 'trainer' ? 'أنت: ' : ''}${prevOf(by[n]!.last)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12.5)),
+                  Text((by[n] ?? []).isEmpty ? 'مفيش رسايل' : (reactLine(n, by[n]!, ids[n]) ?? '${by[n]!.last['sender'] == 'trainer' ? 'أنت: ' : ''}${prevOf(by[n]!.last)}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk2, fontSize: 12.5)),
                 ])),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   if (last(n).isNotEmpty) Text(hhmm(tOf(last(n))), style: const TextStyle(color: kInk2, fontSize: 11)),
