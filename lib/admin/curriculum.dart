@@ -398,9 +398,21 @@ class _WeekPageState extends State<WeekPage> {
     try {
       await Adm.upsert('cur_days?on_conflict=week_id,day_no', {'week_id': widget.week['id'], 'day_no': l.no, 'plan': l.plan.text.trim(), 'log': l.log.text, 'guidance': l.guidance.text, 'done': l.done, 'updated_at': DateTime.now().toUtc().toIso8601String()});
       await Adm.post('cur_events', {'trainee_id': widget.week['trainee_id'], 'bucket': widget.week['bucket'], 'week_no': widget.week['week_no'], 'day_no': l.no, 'kind': l.done ? 'lesson_done' : 'day_saved'});
+      _autoFinishWeek();
       if (!quiet) _toast('اتحفظ ✓');
     } catch (e) {
       _toast('$e');
+    }
+  }
+
+  /// لمّا كل الجلسات المكتوبة (اللي ليها عنوان) تتعلّم خلصت، الأسبوع يتلوّن تلقائي من غير ما
+  /// تحتاج تدوس على "الأسبوع خلص" بإيدك.
+  void _autoFinishWeek() {
+    final n = _ls.where((l) => l.plan.text.trim().isNotEmpty).length;
+    final dn = _ls.where((l) => l.plan.text.trim().isNotEmpty && l.done).length;
+    if (n > 0 && dn == n && !_wdone) {
+      setState(() => _wdone = true);
+      _wk({'done': true});
     }
   }
 
@@ -408,6 +420,7 @@ class _WeekPageState extends State<WeekPage> {
     try {
       await Adm.delete('cur_days?week_id=eq.${widget.week['id']}&day_no=eq.${l.no}');
       setState(() { _ls.remove(l); if (_ls.isEmpty) _ls.add(_Ls(1, false, '', '', '')); });
+      _autoFinishWeek();
     } catch (e) {
       _toast('$e');
     }
