@@ -70,7 +70,6 @@ class _AdminScreenState extends State<AdminScreen> {
     ('tt', 'Timeline', Icons.calendar_today_outlined),
     ('arc', 'Archive', Icons.star_border),
     ('space', 'Space', Icons.window_outlined),
-    ('dlog', 'Dev log', Icons.outlined_flag),
     ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ];
   static const _bucketItems = <(String, String)>[
@@ -314,7 +313,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   child: _page == 'dash'
                       ? const DashboardPage()
                       : _page == 'notes'
-                          ? const NotesPage()
+                          ? const NotesAndDevLogPage()
                       : _page == 'msg'
                           ? const MessengerPage()
                       : _page == 'ann'

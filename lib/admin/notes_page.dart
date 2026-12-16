@@ -6,6 +6,20 @@ import '../api.dart';
 import 'device_page.dart' show kMockBase;
 import '../theme.dart';
 import 'ui.dart';
+import 'dev_log_page.dart';
+
+/// Notes + Dev log together as two tabs (Dev log used to be its own standalone sidebar item).
+class NotesAndDevLogPage extends StatelessWidget {
+  const NotesAndDevLogPage({super.key});
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 2,
+        child: Column(children: [
+          const TabBar(labelColor: Th.cream, unselectedLabelColor: kInk2, indicatorColor: kAc, tabs: [Tab(text: 'Notes'), Tab(text: 'Dev log')]),
+          const Expanded(child: TabBarView(children: [NotesPage(), DevLogPage()])),
+        ]),
+      );
+}
 
 /// Personal notes: the same note editor as the website (pages, pen, pictures, voice) running inside the app.
 /// The page gets the staff session in the URL fragment (never sent to a server) and saves to the admin_notes table.
