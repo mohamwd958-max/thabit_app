@@ -496,7 +496,14 @@ class _AsstPageState extends State<AsstPage> {
         final dy = ss(d['day']), isP = dy.isNotEmpty, back = isP ? 'um_list' : 'dc_list';
         final last = await Adm.get('daily_supply?trainee_id=eq.$sid&order=supply_date.desc&limit=1&select=supply_date,start_time,end_time,total_minutes') as List;
         final l = last.isEmpty ? 'مفيش جلسات قبل كده.' : 'آخر جلسة: ${ss(last.first['supply_date'])}${ss(last.first['start_time']).isEmpty ? '' : ' الساعة ${ss(last.first['start_time']).substring(0, 5)}'} — ${_n(last.first['total_minutes'])} دقيقة.';
-        await Asst.say('${ss(st?['trainee'])} — ما اتسجلتلوش جلسة ${isP ? dy : 'النهارده'}.\n$l\nاقعدتوا قد إيه؟ (أو سجّله غايب)', options: [for (final m in [60, 45, 30, 15]) _o('$m دقيقة', 'dc_set', {'sid': sid, 'v': m, 'day': dy}), _o('وقت تاني', 'dc_other', d), _o(isP ? 'غايب اليوم ده' : 'غايب النهارده', 'dc_abs', {'sid': sid, 'days': 1, 'day': dy}), if (!isP) _o('غايب أسبوع', 'dc_abs', {'sid': sid, 'days': 7}), _o('رجوع', back)]);
+        await Asst.say('${ss(st?['trainee'])} — ما اتسجلتلوش جلسة ${isP ? dy : 'النهارده'}.\n$l\nاقعدتوا قد إيه؟ (أو سجّله غايب)', options: [for (final m in [60, 45, 30, 15]) _o('$m دقيقة', 'dc_set', {'sid': sid, 'v': m, 'day': dy}), _o('وقت تاني', 'dc_other', d), _o(isP ? 'غايب اليوم ده' : 'غايب النهارده', 'dc_abs', {'sid': sid, 'days': 1, 'day': dy}), if (!isP) _o('غايب أسبوع', 'dc_abs', {'sid': sid, 'days': 7}), _o('مش مفروض ياخد النهارده أصلًا', 'dc_notday', {'sid': sid, 'day': dy}), _o('رجوع', back)]);
+        return;
+      case 'dc_notday':
+        // مش غياب — المفروض أصلًا معادوش جلسة النهارده دي، يعني المواعيد المسجّلة غلط.
+        final st4 = await _student(sid);
+        final dy4 = ss(d['day']).isEmpty ? Asst.ymd(DateTime.now()) : ss(d['day']);
+        await Adm.post('asst_skips', {'trainee_id': sid, 'from_day': dy4, 'to_day': dy4, 'reason': 'not_scheduled'});
+        await Asst.say('تمام، مش هسألك عنه. المواعيد المسجّلة لـ ${ss(st4?['trainee'])}:\nالأيام: ${ss(st4?['days_a_week']).isEmpty ? '—' : ss(st4?['days_a_week'])}\nالميعاد: ${ss(st4?['session_time']).isEmpty ? '—' : ss(st4?['session_time'])}\nعايز تظبطها عشان ما تتكررش؟', options: [_o('ظبط الميعاد/الأيام', 'sch_edit', {'sid': sid}), _o('لأ، سيبها كده', ss(d['day']).isEmpty ? 'dc_list' : 'um_list')]);
         return;
       case 'dc_set':
         return _dcSet(sid, (num.tryParse(ss(d['v'])) ?? 0).toInt(), ss(d['day']));
