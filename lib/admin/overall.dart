@@ -112,7 +112,7 @@ class _OverallTabState extends State<OverallTab> {
         if (_sel.isEmpty) {
           final ms = _months();
           final last = ms.where((m) => m.compareTo(_cur) < 0).toList();
-          _sel = (_now.day <= 5 && last.isNotEmpty) ? 'm:${last.first}' : 'm:$_cur';
+          _sel = (_now.day <= 5 && last.isNotEmpty) ? 'm:${last.last}' : 'm:$_cur';
         }
       });
     } catch (e) {
@@ -122,7 +122,16 @@ class _OverallTabState extends State<OverallTab> {
 
   List<String> _months() {
     final set = <String>{_cur, ..._s!.map((e) => e.month), ..._b.map((e) => e.period).where((e) => RegExp(r'^\d{4}-\d{2}$').hasMatch(e))};
-    return set.toList()..sort((a, b) => b.compareTo(a));
+    return (set.where((m) => m.compareTo(_cur) <= 0).toList())..sort((a, b) => a.compareTo(b));
+  }
+
+  final _chipsCtl = ScrollController();
+  bool _chipsJumped = false;
+
+  /// '9:26' -> '9 س 26 د' (clear hours and minutes)
+  String _dur(num mins) {
+    final h = mins ~/ 60, m = mins.round() % 60;
+    return h > 0 ? '$h س ${m.toString().padLeft(2, '0')} د' : '$m د';
   }
 
   int _daysIn(String m) => DateTime(int.parse(m.substring(0, 4)), int.parse(m.substring(5)) + 1, 0).day;
@@ -168,7 +177,7 @@ class _OverallTabState extends State<OverallTab> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(18), children: [
             Text(title, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 8),
-            for (final x in L) KV(x.name, '${_hm(x.mins)} ساعة${money && x.money > 0 ? ' · ${egp(x.money)}' : ''}${x.why.isEmpty ? '' : ' · ${x.why}'}'),
+            for (final x in L) KV(x.name, '${_dur(x.mins)}${money && x.money > 0 ? ' · دفع ${egp(x.money)}' : ''}${x.why.isEmpty ? '' : ' · ${x.why}'}'),
           ]),
         ),
       ),
@@ -292,11 +301,12 @@ class _OverallTabState extends State<OverallTab> {
       if (O.isNotEmpty && hasBills)
         ACard(title: 'برّه الحسبة', children: [
           const Hint('الطلبة دول مش محسوبين في الساعات ولا الفلوس لأن فاتورتهم مش مدفوعة أو مش موجودة.'),
-          for (final x in O) KV(x.name, '${x.why}${x.mins > 0 ? ' · ${_hm(x.mins)} ساعة' : ''}'),
+          for (final x in O) KV(x.name, '${x.why}${x.mins > 0 ? ' · ${_dur(x.mins)}' : ''}'),
         ]),
       if (I.isNotEmpty)
         ACard(title: 'ساعات كل طالب', children: [
-          for (final x in I) KV(x.name, '${_hm(x.mins)} ساعة${hasBills && x.money > 0 ? ' · ${egp(x.money)}' : ''}'),
+          const Hint('الوقت بالساعات والدقايق (٩ س ٢٦ د)، والمبلغ هو اللي الطالب دفعه في الفترة دي.'),
+          for (final x in I) KV(x.name, '${_dur(x.mins)}${hasBills && x.money > 0 ? ' · دفع ${egp(x.money)}' : ''}'),
         ]),
     ]);
   }
@@ -468,7 +478,17 @@ class _OverallTabState extends State<OverallTab> {
     if (_err.isNotEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('❌ $_err', style: const TextStyle(color: Th.cream))));
     if (_s == null || _sel.isEmpty) return const Center(child: CircularProgressIndicator(color: kAc));
     final ms = _months();
-    final years = ms.map((m) => m.substring(0, 4)).toSet().toList()..sort((a, b) => b.compareTo(a));
+    if (!_chipsJumped) {
+      _chipsJumped = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (_chipsCtl.hasClients) _chipsCtl.jumpTo(_chipsCtl.position.maxScrollExtent); });
+    }
+    final chips = <Widget>[_chip('Overall', 'all')];
+    for (var i = 0; i < ms.length; i++) {
+      final m = ms[i];
+      chips.add(Padding(padding: const EdgeInsets.only(left: 8), child: _chip(m == _cur ? '${_mname(m)} • الآن' : _mname(m), 'm:$m')));
+      final y = m.substring(0, 4);
+      if (i == ms.length - 1 || ms[i + 1].substring(0, 4) != y) chips.add(Padding(padding: const EdgeInsets.only(left: 8), child: _chip('سنة $y', 'y:$y')));
+    }
     return RefreshIndicator(
       color: Th.onInk,
       backgroundColor: Th.cream,
@@ -478,11 +498,7 @@ class _OverallTabState extends State<OverallTab> {
           height: 46,
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              _chip('Overall', 'all'),
-              for (final y in years) Padding(padding: const EdgeInsets.only(left: 8), child: _chip('سنة $y', 'y:$y')),
-              for (final m in ms) Padding(padding: const EdgeInsets.only(left: 8), child: _chip(m == _cur ? '${_mname(m)} • الآن' : _mname(m), 'm:$m')),
-            ]),
+            child: ListView(controller: _chipsCtl, scrollDirection: Axis.horizontal, children: chips),
           ),
         ),
         const SizedBox(height: 10),

@@ -3,6 +3,7 @@ import 'employees.dart';
 import 'open_tab.dart';
 import 'overall.dart';
 import 'waves.dart';
+import 'trainers_tab.dart';
 import 'ui.dart';
 import '../theme.dart';
 
@@ -17,11 +18,22 @@ class _DashboardPageState extends State<DashboardPage> {
   int _tab = 0;
   int _open = 0;
 
-  Widget _soon(String t) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.construction_outlined, size: 42, color: Th.line2), const SizedBox(height: 10), Text(t, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16)), const SizedBox(height: 4), const Hint('بيتنقل في الخطوة الجاية.')]));
+  Widget _soon(String t) => Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+            const Icon(Icons.construction_outlined, size: 42, color: Th.line2),
+            const SizedBox(height: 10),
+            Text(t, textAlign: TextAlign.center, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16, height: 1.6)),
+            const SizedBox(height: 6),
+            const Text('بيتنقل في الخطوة الجاية.', textAlign: TextAlign.center, style: TextStyle(color: kInk2, fontSize: 13)),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ['Open', 'Overall', 'Employees', 'Batches', 'Archive'];
+    final tabs = ['Open', 'Overall', 'Employees', 'Batches', 'Archive', 'Trainers'];
     return Column(children: [
       SizedBox(
         height: 46,
@@ -44,7 +56,8 @@ class _DashboardPageState extends State<DashboardPage> {
           const OverallTab(),
           const EmployeesTab(),
           const WavesTab(),
-          _soon('Archive — جاري البناء (هتتفعّل أرشفة تلقائية أسبوعية بعد ٣٠ يوم)'),
+          _soon('الأرشيف — جاري البناء\nهتتفعّل أرشفة تلقائية أسبوعية بعد ٣٠ يوم'),
+          const TrainersTab(),
         ]),
       ),
     ]);

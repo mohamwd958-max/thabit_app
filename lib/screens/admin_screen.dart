@@ -68,7 +68,6 @@ class _AdminScreenState extends State<AdminScreen> {
     ('voi', 'Upload voices', Icons.file_upload_outlined),
     ('rep', 'Inbound', Icons.outlined_flag),
     ('tt', 'Timeline', Icons.calendar_today_outlined),
-    ('arc', 'Archive', Icons.star_border),
     ('space', 'Space', Icons.window_outlined),
     ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ];
