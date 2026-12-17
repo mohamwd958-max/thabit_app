@@ -10,6 +10,7 @@ import '../admin/dashboard.dart';
 import '../admin/updates_page.dart';
 import '../admin/messenger.dart';
 import '../admin/notes_page.dart';
+import '../admin/upload_voices_page.dart';
 import '../admin/chat.dart';
 import '../admin/island.dart';
 import '../admin/adm.dart';
@@ -313,6 +314,8 @@ class _AdminScreenState extends State<AdminScreen> {
                       ? const DashboardPage()
                       : _page == 'notes'
                           ? const NotesAndDevLogPage()
+                      : _page == 'voi'
+                          ? const UploadVoicesPage()
                       : _page == 'msg'
                           ? const MessengerPage()
                       : _page == 'ann'
