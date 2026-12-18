@@ -6,6 +6,8 @@ import 'student_web.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'account_page.dart';
+import '../admin/island.dart';
+import 'dart:async';
 
 class _Item {
   final String key;
@@ -49,11 +51,43 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _open = false;
   Map<String, dynamic>? _last;
   int _unread = 0;
+  final ValueNotifier<IslandMsg?> _island = ValueNotifier(null);
+  Timer? _poll;
+  int _lastTrainerMsg = -1;
 
   @override
   void initState() {
     super.initState();
     _loadHome();
+    _checkNew();
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _checkNew());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  /// A new trainer message while the student is on Home: a glass island drops from the top (no system notification).
+  Future<void> _checkNew() async {
+    try {
+      final r = await trpc('trainee_msg_list', widget.token, {'p_after': 0});
+      if (r is! Map || r['ok'] != true || r['messages'] is! List) return;
+      final l = [for (final m in r['messages'] as List) if (m is Map && m['sender'] == 'trainer') Map<String, dynamic>.from(m)];
+      if (l.isEmpty) return;
+      final top = (l.last['id'] as num).toInt();
+      if (_lastTrainerMsg < 0) {
+        _lastTrainerMsg = top;
+        return;
+      }
+      final fresh = l.where((m) => (m['id'] as num) > _lastTrainerMsg).toList();
+      _lastTrainerMsg = top;
+      if (fresh.isEmpty || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final k = '${fresh.last['kind'] ?? 'text'}';
+      final body = k == 'audio' ? '🎤 رسالة صوتية' : k == 'image' ? '🖼 صورة' : k == 'text' ? '${fresh.last['body'] ?? ''}' : '📎 ملف';
+      _island.value = IslandMsg('المدرّب', fresh.length > 1 ? '${fresh.length} رسايل جديدة' : body, () => _openFeature('messenger'));
+    } catch (_) {}
   }
 
   Future<void> _loadHome() async {
@@ -278,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_open) _drawer(c.maxWidth),
               ]),
             ),
+            InAppIsland(msg: _island),
           ]);
         }),
       ),

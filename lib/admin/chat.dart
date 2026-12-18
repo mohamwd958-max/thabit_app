@@ -172,16 +172,16 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(_WavePainter o) => true;
 }
 
-class _Voice extends StatefulWidget {
+class ChatVoice extends StatefulWidget {
   final String url;
   final int dur, seed;
   final bool preload;
-  const _Voice({required this.url, required this.dur, required this.seed, this.preload = false});
+  const ChatVoice({required this.url, required this.dur, required this.seed, this.preload = false});
   @override
-  State<_Voice> createState() => _VoiceState();
+  State<ChatVoice> createState() => _VoiceState();
 }
 
-class _VoiceState extends State<_Voice> with SingleTickerProviderStateMixin {
+class _VoiceState extends State<ChatVoice> with SingleTickerProviderStateMixin {
   final _p = ja.AudioPlayer();
   late final AnimationController _an = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
   bool _play = false, _ready = false, _busy = false;
@@ -888,7 +888,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
     if (deleted) {
       body = const Text('الرسالة دي اتمسحت', style: TextStyle(color: kInk2, fontStyle: FontStyle.italic, fontSize: 13));
     } else if (k == 'audio') {
-      body = pend ? const SizedBox(width: 236, height: 38, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : _Voice(url: mediaUrl(m), dur: nn(m['duration_s']).toInt(), seed: id.hashCode, preload: _recentAudio.contains(id));
+      body = pend ? const SizedBox(width: 236, height: 38, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : ChatVoice(url: mediaUrl(m), dur: nn(m['duration_s']).toInt(), seed: id.hashCode, preload: _recentAudio.contains(id));
     } else if (k == 'image') {
       final u = mediaUrl(m);
       body = u.isEmpty ? const SizedBox(width: 120, height: 60, child: Center(child: Text('بيترفع…', style: TextStyle(color: kInk2, fontSize: 12)))) : GestureDetector(onTap: () => showDialog<void>(context: context, builder: (_) => Dialog(backgroundColor: Colors.black, insetPadding: EdgeInsets.zero, child: InteractiveViewer(maxScale: 6, child: Image.network(u)))), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(u, width: 220, fit: BoxFit.cover, loadingBuilder: (c, w, p) => p == null ? w : Container(width: 220, height: 140, color: const Color(0x14FFFFFF), child: const Center(child: CircularProgressIndicator(strokeWidth: 2))), errorBuilder: (_, __, ___) => const Text('الصورة ما اتحمّلتش', style: TextStyle(color: kInk2)))));
