@@ -6,6 +6,7 @@ import 'student_web.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'account_page.dart';
+import 'maintenance_page.dart';
 import '../admin/island.dart';
 import 'dart:async';
 
@@ -54,13 +55,27 @@ class _HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<IslandMsg?> _island = ValueNotifier(null);
   Timer? _poll;
   int _lastTrainerMsg = -1;
+  Map<String, String> _flags = {};
+
+  bool _hid(String k) => _flags[k] == 'hidden';
+
+  Future<void> _loadFlags() async {
+    try {
+      final r = await trpc('trainee_features', widget.token);
+      if (r is Map && r['ok'] == true && r['flags'] is Map && mounted) setState(() => _flags = {for (final e in (r['flags'] as Map).entries) '${e.key}': '${e.value}'});
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
     _loadHome();
+    _loadFlags();
     _checkNew();
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _checkNew());
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+      _checkNew();
+      _loadFlags();
+    });
   }
 
   @override
@@ -105,11 +120,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openFeature(String k) {
     setState(() => _open = false);
+    if (_hid(k)) return;
+    if (_flags[k] == 'maintenance') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MaintenancePage(title: _titleOf(k))));
+      return;
+    }
     if (k == 'messenger') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentMessenger(token: widget.token, openWeb: _web)));
       return;
     }
     _web(k);
+  }
+
+  String _titleOf(String k) {
+    final s = t('i_$k');
+    return s == 'i_$k' ? '' : s;
   }
 
   void _web(String k) {
@@ -150,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(textDirection: TextDirection.ltr, children: [
         Image.asset('assets/logo_white.png', width: 28, height: 28),
         const Spacer(),
-        GestureDetector(
+        if (!_hid('feed')) GestureDetector(
           onTap: () => _openFeature('feed'),
           child: Container(
             constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
@@ -195,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(onPressed: _soon, icon: const Icon(Icons.mic_none, color: Th.cream)),
             ]),
           ),
-          if (_last != null) ...[
+          if (_last != null && !_hid('compass')) ...[
             const SizedBox(height: 16),
             GestureDetector(
               onTap: () => _openFeature('compass'),
@@ -260,18 +285,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final q in _quick) _circle(Icon(q.$1, size: 18, color: Th.cream), onTap: () => _openFeature(q.$2), size: 44),
+              for (final q in _quick.where((q) => !_hid(q.$2))) _circle(Icon(q.$1, size: 18, color: Th.cream), onTap: () => _openFeature(q.$2), size: 44),
             ]),
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: Color(0x1AFFFFFF))),
             Text(t('grp'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Th.cream)),
             const SizedBox(height: 2),
             Text(t('sec_train'), style: const TextStyle(fontSize: 14, color: Th.muted)),
             const SizedBox(height: 6),
-            for (final i in _train) _row(i),
+            for (final i in _train.where((i) => !_hid(i.key))) _row(i),
             const SizedBox(height: 6),
             Text(t('sec_gen'), style: const TextStyle(fontSize: 14, color: Th.muted)),
             const SizedBox(height: 6),
-            for (final i in _gen) _row(i),
+            for (final i in _gen.where((i) => !_hid(i.key))) _row(i),
           ]),
         ),
       ),

@@ -1,3 +1,4 @@
+import 'features_tab.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../theme.dart';
@@ -20,7 +21,7 @@ const _pfg = <String, List<List<String>>>{
   'con': [['trainee','الاسم','text'],['preferred_phone','الموبايل','text'],['preferred_email','الإيميل','text'],['preferred_language','اللغة','text'],['birth_date','تاريخ الميلاد','date'],['location','البلد/المدينة','text'],['residence_mostly','الإقامة','text'],['education_on_joining','التعليم عند الانضمام','text'],['schooling','الدراسة','text']],
   'ass': [['status_as_of_today','الحالة النهاردة','area'],['current_plan','الخطة الحالية','area'],['specification','التخصص','area'],['personal_skills_strength_points','نقاط القوة (شخصية)','area'],['personal_skills_weakness_points','نقاط الضعف (شخصية)','area'],['linguistic_strengths','نقاط القوة (لغوية)','area'],['linguistic_lacking','النقص اللغوي','area'],['consistency_issues','مشاكل الانتظام','area'],['protocols','Protocols','area'],['level_note','ملاحظة المستوى','area'],['first_thabit_scoring','أول تقييم ثابت','text'],['first_approved_english_test','أول اختبار إنجليزي','text'],['first_psychological_approved_test','أول اختبار نفسي','text']],
 };
-const _tabs = [['gen','عام'],['cur','المنهج'],['stat','إحصائيات'],['pay','الدفع'],['sch','المواعيد'],['con','التواصل'],['ass','التقييم'],['spec','Specs']];
+const _tabs = [['gen','عام'],['app','التطبيق'],['cur','المنهج'],['stat','إحصائيات'],['pay','الدفع'],['sch','المواعيد'],['con','التواصل'],['ass','التقييم'],['spec','Specs']];
 
 class ProfilePage extends StatefulWidget {
   final Map<String, dynamic> row;
@@ -392,11 +393,12 @@ class _ProfilePageState extends State<ProfilePage> {
       case 'gen': body = _general(); break;
       case 'cur': body = CurSwitch(row: widget.row, old: Column(children: [_flowCard(), _dandana()])); break;
       case 'stat': body = _stat(); break;
+      case 'app': body = FeaturesTab(traineeId: ss(r['id']), name: nm); break;
       case 'spec': body = Column(children: [_spec(), _flowCard()]); break;
       default:
         body = _fields(_tab, _tabs.firstWhere((t) => t[0] == _tab)[1]);
     }
-    final needSave = !{'gen', 'stat'}.contains(_tab);
+    final needSave = !{'gen', 'stat', 'app'}.contains(_tab);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Th.cream, title: Text(nm, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
