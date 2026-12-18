@@ -24,7 +24,7 @@ class _StudentWebState extends State<StudentWeb> {
   late final WebViewController _c;
   bool _load = true, _seeded = false, _out = false;
 
-  String get _target => widget.statusToken.isNotEmpty ? '${kSite}status.html' : '${kSite}dashboard.html';
+  String get _target => widget.statusToken.isNotEmpty ? '${kSite}status.html' : '${kSite}index.html';
 
   @override
   void initState() {
