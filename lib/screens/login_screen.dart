@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'student_web.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../strings.dart';
@@ -224,6 +225,9 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       await Session.save(r.token, r.profile);
       await _celebrate();
       if (mounted) widget.onDone();
+    } else if (r.kind == 'blocked' && r.statusToken.isNotEmpty) {
+      setState(() => _busy = false);
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentWeb(statusToken: r.statusToken, onLogout: () async => Navigator.of(context).pop())));
     } else {
       setState(() {
         _busy = false;
@@ -569,7 +573,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             ),
           ),
           const SizedBox(height: 14),
-          const Text('v0.5.46', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
+          const Text('v0.5.47', style: TextStyle(fontSize: 12, color: Color(0x80ECE8DF))),
           const SizedBox(height: 14),
         ]),
         );

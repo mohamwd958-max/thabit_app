@@ -11,6 +11,7 @@ class LoginResult {
   final String kind; // wrong | rate | net | server | blocked | ''
   final String token;
   final Map<String, dynamic> profile;
+  String statusToken = '';
   LoginResult.ok(this.token, this.profile)
       : ok = true,
         kind = '';
@@ -37,7 +38,7 @@ Future<LoginResult> login(String u, String p) async {
     if (good && d is Map && d['token'] != null) {
       return LoginResult.ok(d['token'] as String, Map<String, dynamic>.from((d['profile'] as Map?) ?? {}));
     }
-    if (good && d is Map && d['blocked'] != null) return LoginResult.fail('blocked');
+    if (good && d is Map && d['blocked'] != null) return LoginResult.fail('blocked')..statusToken = '${d['status_token'] ?? ''}';
     if (d is Map && d['message'] == 'too_many_attempts') return LoginResult.fail('rate');
     if (!good) return LoginResult.fail('server');
     return LoginResult.fail('wrong');

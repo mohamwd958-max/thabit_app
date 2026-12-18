@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'notify.dart';
-import 'screens/home_screen.dart';
+import 'screens/student_web.dart';
 import 'screens/admin_screen.dart';
 import 'screens/login_screen.dart';
 import 'strings.dart';
@@ -96,7 +96,7 @@ class _GateState extends State<_Gate> {
           });
         }
         if (s == null) return LoginScreen(onDone: _refresh);
-        return HomeScreen(profile: s.$2, onLogout: () async {
+        return StudentWeb(token: s.$1, profile: s.$2, onLogout: () async {
           await Session.clear();
           _refresh();
         });
