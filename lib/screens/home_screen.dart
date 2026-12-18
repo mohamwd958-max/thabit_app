@@ -14,6 +14,7 @@ class _Item {
 }
 
 const _train = [
+  _Item('messenger', Icons.chat_bubble_outline),
   _Item('compass', Icons.explore_outlined),
   _Item('dash', Icons.dashboard_outlined),
   _Item('ydict', Icons.auto_stories_outlined),
