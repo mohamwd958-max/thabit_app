@@ -1,5 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'student_api.dart';
+import 'student_messenger.dart';
+import 'student_web.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'account_page.dart';
@@ -23,26 +26,64 @@ const _train = [
 ];
 const _gen = [_Item('translate', Icons.translate)];
 const _quick = [
-  Icons.storefront_outlined,
-  Icons.notifications_none,
-  Icons.send_outlined,
-  Icons.calendar_today_outlined,
-  Icons.headset_mic_outlined,
-  Icons.star_outline,
-  Icons.account_balance_wallet_outlined,
+  (Icons.storefront_outlined, 'store'),
+  (Icons.notifications_none, 'feed'),
+  (Icons.send_outlined, 'messenger'),
+  (Icons.calendar_today_outlined, 'calendar'),
+  (Icons.headset_mic_outlined, 'support'),
+  (Icons.star_outline, 'view'),
+  (Icons.account_balance_wallet_outlined, 'finance'),
 ];
 
 /// Screen 2: Home, rebuilt from the website: black page, header, greeting, pill search bar, and the side drawer.
 class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> profile;
+  final String token;
   final Future<void> Function() onLogout;
-  const HomeScreen({super.key, required this.profile, required this.onLogout});
+  const HomeScreen({super.key, required this.profile, required this.token, required this.onLogout});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _open = false;
+  Map<String, dynamic>? _last;
+  int _unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHome();
+  }
+
+  Future<void> _loadHome() async {
+    try {
+      final r = await trpc('trainee_route', widget.token);
+      if (r is Map && r['sessions'] is List && (r['sessions'] as List).isNotEmpty && mounted) {
+        setState(() => _last = Map<String, dynamic>.from((r['sessions'] as List).first as Map));
+      }
+    } catch (_) {}
+    try {
+      final n = await trpc('trainee_notifications', widget.token);
+      if (n is List && mounted) setState(() => _unread = n.where((e) => e is Map && e['read_at'] == null && e['expired'] != true && e['kind'] != 'badge').length);
+    } catch (_) {}
+  }
+
+  void _openFeature(String k) {
+    setState(() => _open = false);
+    if (k == 'messenger') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentMessenger(token: widget.token, openWeb: _web)));
+      return;
+    }
+    _web(k);
+  }
+
+  void _web(String k) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentWeb(token: widget.token, profile: widget.profile, feature: k, onLogout: () async {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await widget.onLogout();
+    }))).then((_) => _loadHome());
+  }
 
   String get _name {
     for (final k in ['name', 'trainee', 'full_name', 'username']) {
@@ -75,10 +116,15 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(textDirection: TextDirection.ltr, children: [
         Image.asset('assets/logo_white.png', width: 28, height: 28),
         const Spacer(),
-        Container(
-          width: 14,
-          height: 14,
-          decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x8022C55E), blurRadius: 10)]),
+        GestureDetector(
+          onTap: () => _openFeature('feed'),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+            padding: _unread > 0 ? const EdgeInsets.symmetric(horizontal: 5) : EdgeInsets.zero,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: _unread > 0 ? const Color(0xFFEF4444) : const Color(0xFF22C55E), borderRadius: BorderRadius.circular(9), boxShadow: const [BoxShadow(color: Color(0x8022C55E), blurRadius: 10)]),
+            child: _unread > 0 ? Text('$_unread', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white)) : null,
+          ),
         ),
         const SizedBox(width: 18),
         // Tapping the avatar opens the account screen (language, attendance type…);
@@ -115,6 +161,23 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(onPressed: _soon, icon: const Icon(Icons.mic_none, color: Th.cream)),
             ]),
           ),
+          if (_last != null) ...[
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => _openFeature('compass'),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Th.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x1AFFFFFF))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('آخر جلسة · #${_last!['no'] ?? ''} · ${_last!['day'] ?? ''}', style: const TextStyle(fontSize: 12, color: Th.muted)),
+                  const SizedBox(height: 4),
+                  Text('${_last!['title'] ?? _last!['sub'] ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Th.cream)),
+                  if ('${_last!['route'] ?? ''}'.isNotEmpty && _last!['route'] != null) ...[const SizedBox(height: 4), Text('${_last!['route']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xB3ECE8DF)))],
+                ]),
+              ),
+            ),
+          ],
         ]),
       ),
     );
@@ -123,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _row(_Item i) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: _soon,
+      onTap: () => _openFeature(i.key),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Row(children: [
@@ -163,7 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final ic in _quick) _circle(Icon(ic, size: 18, color: Th.cream), onTap: _soon, size: 44),
+              for (final q in _quick) _circle(Icon(q.$1, size: 18, color: Th.cream), onTap: () => _openFeature(q.$2), size: 44),
             ]),
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: Color(0x1AFFFFFF))),
             Text(t('grp'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Th.cream)),

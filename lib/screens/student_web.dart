@@ -13,9 +13,10 @@ const kSite = 'https://mohamwd958-max.github.io/portal.github.io/';
 class StudentWeb extends StatefulWidget {
   final String token;
   final Map<String, dynamic> profile;
+  final String feature; // opens this feature directly (compass, feed, space ...)
   final String statusToken; // set when the account is paused/closed: opens the status page instead
   final Future<void> Function() onLogout;
-  const StudentWeb({super.key, this.token = '', this.profile = const {}, this.statusToken = '', required this.onLogout});
+  const StudentWeb({super.key, this.token = '', this.profile = const {}, this.statusToken = '', this.feature = '', required this.onLogout});
   @override
   State<StudentWeb> createState() => _StudentWebState();
 }
@@ -24,7 +25,7 @@ class _StudentWebState extends State<StudentWeb> {
   late final WebViewController _c;
   bool _load = true, _seeded = false, _out = false;
 
-  String get _target => widget.statusToken.isNotEmpty ? '${kSite}status.html' : '${kSite}index.html';
+  String get _target => widget.statusToken.isNotEmpty ? '${kSite}status.html' : widget.feature.isNotEmpty ? '${kSite}home.html#open=${widget.feature}' : '${kSite}index.html';
 
   @override
   void initState() {
@@ -50,7 +51,7 @@ class _StudentWebState extends State<StudentWeb> {
             _seeded = true;
             final js = widget.statusToken.isNotEmpty
                 ? "localStorage.setItem('thabit_status_token',${jsonEncode(widget.statusToken)});"
-                : "localStorage.setItem('thabit_trainee_token',${jsonEncode(widget.token)});localStorage.setItem('currentTrainee',${jsonEncode(jsonEncode(widget.profile))});";
+                : "localStorage.setItem('thabit_trainee_token',${jsonEncode(widget.token)});localStorage.setItem('currentTrainee',${jsonEncode(jsonEncode(widget.profile))});localStorage.setItem('thMember',JSON.stringify({route:'dashboard.html',username:''}));";
             try {
               await _c.runJavaScript(js);
             } catch (_) {}
