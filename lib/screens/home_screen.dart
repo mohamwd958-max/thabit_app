@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../strings.dart';
 import '../theme.dart';
+import 'account_page.dart';
 
 class _Item {
   final String key;
@@ -72,7 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Row(textDirection: TextDirection.ltr, children: [
-        Image.asset('assets/logo_white.png', width: 40, height: 40),
+        Image.asset('assets/logo_white.png', width: 28, height: 28),
         const Spacer(),
         Container(
           width: 14,
@@ -80,7 +81,14 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x8022C55E), blurRadius: 10)]),
         ),
         const SizedBox(width: 18),
-        _circle(Text(_first.isEmpty ? '؟' : _first.characters.first, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Th.cream)), onTap: widget.onLogout, size: 38),
+        // Tapping the avatar opens the account screen (language, attendance type…);
+        // it no longer logs the trainee out by itself — logging out is a separate,
+        // confirmed action inside that screen.
+        _circle(
+          Text(_first.isEmpty ? '؟' : _first.characters.first, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Th.cream)),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AccountPage(profile: widget.profile, onLogout: widget.onLogout))),
+          size: 38,
+        ),
       ]),
     );
   }
@@ -131,8 +139,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return Positioned(
       top: 118,
       bottom: 24,
-      left: isAr ? null : 14,
-      right: isAr ? 14 : null,
+      // Always on the left, regardless of app language (the trainee asked for this
+      // explicitly — it used to flip to the right side in Arabic).
+      left: 14,
+      right: null,
       width: w * 0.66 > 300 ? 300 : w * 0.66,
       child: Container(
         decoration: BoxDecoration(color: const Color(0xF5121214), borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0x1AFFFFFF))),
@@ -198,8 +208,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Stack(children: [
                 Positioned(
                   top: 62,
-                  left: isAr ? null : 16,
-                  right: isAr ? 16 : null,
+                  left: 16,
+                  right: null,
                   child: _circle(Icon(_open ? Icons.close : Icons.menu, size: 20, color: Th.cream), onTap: () => setState(() => _open = !_open)),
                 ),
                 if (_open) _drawer(c.maxWidth),
