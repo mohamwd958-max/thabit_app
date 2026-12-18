@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
-import '../theme.dart';
 
 const kSite = 'https://mohamwd958-max.github.io/portal.github.io/';
 
@@ -101,7 +100,7 @@ class _StudentWebState extends State<StudentWeb> {
         },
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: SafeArea(child: Stack(children: [WebViewWidget(controller: _c), if (_load) const Center(child: CircularProgressIndicator(color: kAc))])),
+          body: SafeArea(child: Stack(children: [WebViewWidget(controller: _c), if (_load) const Center(child: CircularProgressIndicator(color: Colors.white))])),
         ),
       );
 }
