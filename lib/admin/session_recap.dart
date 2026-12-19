@@ -91,3 +91,33 @@ Future<void> showSessionRecap(BuildContext context, Map<String, dynamic> row) {
     ),
   );
 }
+
+/// Read-only view of every "separated" session of one day, stacked, divider between
+/// each — shared by the Timeline ("جلسات منفصلة" day header) and the Notes page.
+Future<void> showDayRecap(BuildContext context, String day, List<Map<String, dynamic>> sessions) {
+  return showDialog(
+    context: context,
+    builder: (c) => Dialog(
+      backgroundColor: const Color(0xFF141416),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(child: Text(day, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
+                IconButton(onPressed: () => Navigator.of(c).pop(), icon: const Icon(Icons.close, color: kInk2, size: 20)),
+              ]),
+              for (var i = 0; i < sessions.length; i++) ...[
+                if (i > 0) const Divider(height: 22, color: kGbd),
+                SessionRecap(row: sessions[i]),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -50,33 +50,7 @@ class _TimelinePageState extends State<TimelinePage> {
   // every separated session of that day one after another.
   Future<void> _open(Map<String, dynamic> r) => showSessionRecap(context, r);
 
-  Future<void> _openDay(String day, List<Map<String, dynamic>> sessions) {
-    return showDialog(
-      context: context,
-      builder: (c) => Dialog(
-        backgroundColor: const Color(0xFF141416),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: SingleChildScrollView(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  Expanded(child: Text(day, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
-                  IconButton(onPressed: () => Navigator.of(c).pop(), icon: const Icon(Icons.close, color: kInk2, size: 20)),
-                ]),
-                for (var i = 0; i < sessions.length; i++) ...[
-                  if (i > 0) const Divider(height: 22, color: kGbd),
-                  SessionRecap(row: sessions[i]),
-                ],
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _openDay(String day, List<Map<String, dynamic>> sessions) => showDayRecap(context, day, sessions);
 
   Color _statusColor(String s) => switch (s) {
         'done' => kAc,
