@@ -16,12 +16,37 @@ class _AddSessionPageState extends State<AddSessionPage> {
   DateTime _day = DateTime.now();
   TimeOfDay _from = const TimeOfDay(hour: 12, minute: 0), _to = const TimeOfDay(hour: 13, minute: 0);
   bool _byDur = true, _busy = false;
-  int? _dur = 30;
+  int? _dur = 15;
   final _custom = TextEditingController();
   String _msg = '';
 
+  // same-day sessions already recorded for this trainee: when present, a new one
+  // added here is a "separated session" continuing the same day, and defaults to
+  // the same title/sub-title unless the admin types different ones.
+  List<Map<String, dynamic>> _sameDay = [];
+  bool _sameDayLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkSameDay();
+  }
+
   String _y(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   String _t(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
+
+  Future<void> _checkSameDay() async {
+    try {
+      final r = await Adm.get('session_live?select=session_number,title,sub_title&trainee_id=eq.${widget.tid}&day=eq.${_y(_day)}&order=session_number.desc') as List;
+      if (!mounted) return;
+      setState(() {
+        _sameDay = r.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _sameDayLoaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _sameDayLoaded = true);
+    }
+  }
 
   Future<void> _go() async {
     int mins;
@@ -41,7 +66,19 @@ class _AddSessionPageState extends State<AddSessionPage> {
       final a = await Adm.get('daily_supply?select=session_number&trainee_id=eq.${widget.tid}&order=session_number.desc.nullslast&limit=1') as List;
       final b = await Adm.get('session_live?select=session_number&trainee_id=eq.${widget.tid}&order=session_number.desc.nullslast&limit=1') as List;
       final n = [if (a.isNotEmpty) nn(a.first['session_number']), if (b.isNotEmpty) nn(b.first['session_number'])].fold<num>(0, (x, y) => x > y ? x : y).toInt() + 1;
-      final rows = await Adm.postRet('session_live', {'trainee_id': widget.tid, 'day': _y(_day), 'session_number': n, 'start_time': _t(from), 'end_time': _t(to), 'status': 'pending'});
+      // separated session on the same day: default the title/sub-title to the latest
+      // same-day session's, so it continues it unless the admin edits it in the next page.
+      final prev = _sameDay.isEmpty ? null : _sameDay.first;
+      final rows = await Adm.postRet('session_live', {
+        'trainee_id': widget.tid,
+        'day': _y(_day),
+        'session_number': n,
+        'start_time': _t(from),
+        'end_time': _t(to),
+        'status': 'pending',
+        if (prev != null) 'title': prev['title'],
+        if (prev != null) 'sub_title': prev['sub_title'],
+      });
       final id = '${(rows as List).first['id']}';
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SessionReviewPage(id: id, name: widget.name)));
@@ -68,18 +105,27 @@ class _AddSessionPageState extends State<AddSessionPage> {
           ACard(title: 'اليوم', children: [
             _btn(_y(_day), () async {
               final d = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(2024), lastDate: DateTime.now().add(const Duration(days: 1)));
-              if (d != null) setState(() => _day = d);
+              if (d != null) {
+                setState(() { _day = d; _sameDayLoaded = false; _sameDay = []; });
+                _checkSameDay();
+              }
             }),
+            if (_sameDayLoaded && _sameDay.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Hint('📌 اليوم ده فيه ${_sameDay.length} جلسة منفصلة اتسجّلت قبل كده (آخر واحدة: #${_sameDay.first['session_number']}${'${_sameDay.first['title'] ?? ''}'.isNotEmpty ? ' · ${_sameDay.first['title']}' : ''}). الجلسة الجديدة هتتسجّل كجلسة منفصلة تانية في نفس اليوم، وهتاخد نفس العنوان تلقائي لو ما غيّرتوش في الصفحة اللي بعدها.'),
+            ],
           ]),
           ACard(title: 'الوقت', children: [
-            Wrap(spacing: 8, children: [_chip('مدة', _byDur, () => setState(() => _byDur = true)), _chip('من – إلى', !_byDur, () => setState(() => _byDur = false))]),
+            Wrap(spacing: 8, children: [_chip('مش متأكد، بالتقريب', _byDur, () => setState(() => _byDur = true)), _chip('من – إلى بالظبط', !_byDur, () => setState(() => _byDur = false))]),
             const SizedBox(height: 10),
             if (_byDur) ...[
-              Wrap(spacing: 8, runSpacing: 8, children: [for (final m in [15, 20, 30, 45, 60, 90]) _chip('$m د', _custom.text.isEmpty && _dur == m, () => setState(() { _dur = m; _custom.clear(); }))]),
+              const Hint('مش متأكد من وقت البداية أو النهاية بالظبط؟ قولي كانت قد إيه تقريبًا.'),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final m in [15, 30, 50, 60, 100]) _chip('$m د', _custom.text.isEmpty && _dur == m, () => setState(() { _dur = m; _custom.clear(); }))]),
               const SizedBox(height: 8),
               TextField(controller: _custom, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), style: const TextStyle(color: Th.cream), decoration: const InputDecoration(hintText: 'أو اكتب الدقايق بإيدك')),
               const SizedBox(height: 8),
-              const Hint('الساعة هتتظبط في الصفحة اللي بعدها (البداية والنهاية).'),
+              const Hint('الساعة هتتظبط في الصفحة اللي بعدها (البداية والنهاية)، وتقدر تعدّلها بإيدك في أي وقت.'),
             ] else
               Row(children: [
                 Expanded(child: _btn('من ${_from.format(context)}', () async { final t = await showTimePicker(context: context, initialTime: _from); if (t != null) setState(() => _from = t); })),

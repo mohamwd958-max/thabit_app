@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'add_session.dart';
-import 'session_review.dart';
+import 'session_recap.dart';
 import 'ui.dart';
 
 /// Per-trainee Timeline: every session ever recorded (session_live), newest first,
@@ -28,7 +28,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<void> _load() async {
     try {
-      final r = await Adm.all('session_live?select=id,day,session_number,title,sub_title,status&trainee_id=eq.${widget.tid}&order=day.desc,session_number.desc&limit=500');
+      final r = await Adm.all('session_live?select=id,day,session_number,title,sub_title,status,start_time,end_time,summary&trainee_id=eq.${widget.tid}&order=day.desc,session_number.desc&limit=500');
       if (!mounted) return;
       setState(() {
         _rows = r;
@@ -45,9 +45,37 @@ class _TimelinePageState extends State<TimelinePage> {
     _load();
   }
 
-  Future<void> _open(Map<String, dynamic> r) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionReviewPage(id: '${r['id']}', name: widget.name)));
-    _load();
+  // Read-only — exactly what was recorded, no editing here (editing the Log stays
+  // in "سجل الجلسات"). Tap one session to see it alone, or the day's header to see
+  // every separated session of that day one after another.
+  Future<void> _open(Map<String, dynamic> r) => showSessionRecap(context, r);
+
+  Future<void> _openDay(String day, List<Map<String, dynamic>> sessions) {
+    return showDialog(
+      context: context,
+      builder: (c) => Dialog(
+        backgroundColor: const Color(0xFF141416),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(child: Text(day, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 16))),
+                  IconButton(onPressed: () => Navigator.of(c).pop(), icon: const Icon(Icons.close, color: kInk2, size: 20)),
+                ]),
+                for (var i = 0; i < sessions.length; i++) ...[
+                  if (i > 0) const Divider(height: 22, color: kGbd),
+                  SessionRecap(row: sessions[i]),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Color _statusColor(String s) => switch (s) {
@@ -96,7 +124,9 @@ class _TimelinePageState extends State<TimelinePage> {
                       itemBuilder: (context, i) {
                         final day = days[i];
                         final sessions = byDay[day]!;
-                        return ACard(title: day, children: [
+                        return GestureDetector(
+                          onTap: sessions.length > 1 ? () => _openDay(day, sessions) : null,
+                          child: ACard(title: sessions.length > 1 ? '$day (${sessions.length} جلسات منفصلة)' : day, children: [
                           for (final r in sessions)
                             InkWell(
                               borderRadius: BorderRadius.circular(12),
@@ -120,7 +150,7 @@ class _TimelinePageState extends State<TimelinePage> {
                                 ]),
                               ),
                             ),
-                        ]);
+                        ]));
                       },
                     ),
     );
