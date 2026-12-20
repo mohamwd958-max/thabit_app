@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'curriculum.dart';
@@ -197,6 +198,21 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       );
   InputDecoration _dec([String? h]) => InputDecoration(hintText: h, hintStyle: const TextStyle(color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kGbd)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11));
+
+  /// Opens a WhatsApp chat straight on the number in "الموبايل" — handles "+20…", "0020…" and
+  /// plain local "01…" numbers (assumed Egypt) so one tap goes directly to the chat, no typing.
+  Future<void> _waOpen(String raw) async {
+    var d = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.isEmpty) return;
+    if (d.startsWith('00')) d = d.substring(2);
+    if (d.startsWith('0')) d = '20${d.substring(1)}';
+    final uri = Uri.parse('https://wa.me/$d');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر فتح واتساب: $e')));
+    }
+  }
   Widget _btn(String t, VoidCallback? f, {bool pri = false}) => GestureDetector(
         onTap: f,
         child: Container(
@@ -218,9 +234,23 @@ class _ProfilePageState extends State<ProfilePage> {
               style: const TextStyle(color: Th.cream),
               maxLines: f[2] == 'area' ? 4 : 1,
               minLines: f[2] == 'area' ? 2 : 1,
+              textDirection: (f[0] == 'preferred_phone' || f[0] == 'preferred_email') ? TextDirection.ltr : null,
+              textAlign: (f[0] == 'preferred_phone' || f[0] == 'preferred_email') ? TextAlign.left : TextAlign.start,
               keyboardType: f[2] == 'num' ? const TextInputType.numberWithOptions(decimal: true) : (f[2] == 'date' ? TextInputType.datetime : TextInputType.text),
               decoration: _dec(f[2] == 'date' ? 'YYYY-MM-DD' : null),
             ),
+            if (f[0] == 'preferred_phone')
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                child: GestureDetector(
+                  onTap: () => _waOpen(_c[f[0]]!.text),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 20, height: 20, decoration: const BoxDecoration(color: Color(0xFF25D366), shape: BoxShape.circle), child: const Icon(Icons.chat, size: 12, color: Colors.white)),
+                    const SizedBox(width: 6),
+                    const Text('افتح واتساب', style: TextStyle(color: Color(0xFF25D366), fontWeight: FontWeight.w700, fontSize: 12.5)),
+                  ]),
+                ),
+              ),
           ],
         ],
         if (k == 'pay') Hint('الخصومات: ${(r['discounts'] is List && (r['discounts'] as List).isNotEmpty) ? (r['discounts'] as List).map((d) => '${d['month']}: −${d['amount']} (${d['type']})').join(' · ') : '—'}'),
