@@ -35,8 +35,6 @@ class _AdminScreenState extends State<AdminScreen> {
     super.initState();
     _poll = Timer.periodic(const Duration(seconds: 8), (_) => _checkMsgs());
     _checkMsgs();
-    _sessPoll = Timer.periodic(const Duration(seconds: 60), (_) => _checkSessions());
-    Future.delayed(const Duration(seconds: 6), _checkSessions);
     _load();
   }
 
