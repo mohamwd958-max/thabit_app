@@ -28,7 +28,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<void> _load() async {
     try {
-      final r = await Adm.all('session_live?select=id,day,session_number,title,sub_title,status,start_time,end_time,summary&trainee_id=eq.${widget.tid}&order=day.desc,session_number.desc&limit=500');
+      final r = await Adm.all('session_live?select=id,trainee_id,day,session_number,title,sub_title,status,start_time,end_time,summary&trainee_id=eq.${widget.tid}&order=day.desc,session_number.desc&limit=500');
       if (!mounted) return;
       setState(() {
         _rows = r;
@@ -48,9 +48,9 @@ class _TimelinePageState extends State<TimelinePage> {
   // Read-only — exactly what was recorded, no editing here (editing the Log stays
   // in "سجل الجلسات"). Tap one session to see it alone, or the day's header to see
   // every separated session of that day one after another.
-  Future<void> _open(Map<String, dynamic> r) => showSessionRecap(context, r);
+  Future<void> _open(Map<String, dynamic> r) => showSessionRecap(context, r, name: widget.name, onChanged: _load);
 
-  Future<void> _openDay(String day, List<Map<String, dynamic>> sessions) => showDayRecap(context, day, sessions);
+  Future<void> _openDay(String day, List<Map<String, dynamic>> sessions) => showDayRecap(context, day, sessions, name: widget.name, onChanged: _load);
 
   Color _statusColor(String s) => switch (s) {
         'done' => kAc,

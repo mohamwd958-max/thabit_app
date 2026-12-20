@@ -298,14 +298,13 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
         if (mt.containsKey('revision')) { mb['revision'] = '${mt['revision']}'; mb['revision_manual'] = true; }
         if (ex2 is List && ex2.isNotEmpty) await Adm.patch('daily_supply?id=eq.${ex2[0]['id']}', mb);
       }
-      final nx = _flags.where((f) => f['kind'] == 'next').map((f) => ss(f['note'])).where((s) => s.isNotEmpty).join(' · ');
       final prev = x['summary'] is Map ? Map<String, dynamic>.from(x['summary'] as Map) : <String, dynamic>{};
       await Adm.patch('session_live?id=eq.${widget.id}', {
         'status': 'done',
         'session_number': no,
         'title': _t.text,
         'sub_title': _u.text,
-        'summary': {...prev, 'cells': fin, 'metrics': mt, 'next': nx},
+        'summary': {...(prev..remove('next')), 'cells': fin, 'metrics': mt},
         'draft': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -404,9 +403,9 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
               const Divider(color: kGbd),
               RouteEditor(data: _route),
               const SizedBox(height: 6),
-              const Text('⚠ خد بالك · ➡ المرة الجاية (اللي سجّلته أثناء الجلسة)', style: TextStyle(color: kInk2, fontSize: 12)),
+              const Text('⚠ خد بالك (اللي سجّلته أثناء الجلسة)', style: TextStyle(color: kInk2, fontSize: 12)),
               if (_flags.isEmpty) const Hint('مفيش حاجة متسجّلة. بتضيفها من زرار ⚠ جوّه الجلسة.'),
-              for (final f in _flags) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('${f['kind'] == 'next' ? '➡ المرة الجاية: ' : '⚠ '}${ss(f['note']).isEmpty ? '(صوت)' : ss(f['note'])}', style: const TextStyle(color: Th.cream, fontSize: 13))),
+              for (final f in _flags.where((f) => f['kind'] != 'next')) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('⚠ ${ss(f['note']).isEmpty ? '(صوت)' : ss(f['note'])}', style: const TextStyle(color: Th.cream, fontSize: 13))),
               const SizedBox(height: 12),
               if (_msg.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_msg, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))),
               Wrap(spacing: 8, runSpacing: 8, children: [_btn('اعتمد الجلسة', _approve, ac: true), _btn('امسح الجلسة', _drop, danger: true), _btn('بعدين', () => Navigator.of(context).pop())]),
