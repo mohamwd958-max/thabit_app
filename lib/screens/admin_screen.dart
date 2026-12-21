@@ -15,6 +15,7 @@ import '../admin/chat.dart';
 import '../admin/island.dart';
 import '../admin/adm.dart';
 import '../admin/schedule.dart';
+import '../admin/space_page.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -320,6 +321,8 @@ class _AdminScreenState extends State<AdminScreen> {
                           ? const MessengerPage()
                       : _page == 'ann'
                           ? const UpdatesPage()
+                      : _page == 'space'
+                          ? const SpaceChoicePage()
                       : _isBucket(_page)
                           ? Column(children: [
                               SizedBox(
