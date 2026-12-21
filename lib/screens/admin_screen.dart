@@ -10,6 +10,7 @@ import '../admin/dashboard.dart';
 import '../admin/updates_page.dart';
 import '../admin/messenger.dart';
 import '../admin/notes_page.dart';
+import '../admin/space_page.dart';
 import '../admin/upload_voices_page.dart';
 import '../admin/chat.dart';
 import '../admin/island.dart';
@@ -312,6 +313,8 @@ class _AdminScreenState extends State<AdminScreen> {
                   key: ValueKey(_isBucket(_page) ? 'bk' : _page),
                   child: _page == 'dash'
                       ? const DashboardPage()
+                      : _page == 'space'
+                          ? const SpacePage()
                       : _page == 'notes'
                           ? const NotesAndDevLogPage()
                       : _page == 'voi'
