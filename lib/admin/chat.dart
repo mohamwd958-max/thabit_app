@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -310,6 +311,22 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin {
+  String? _avatar;
+
+  /// pick a photo (squared and shrunk by the picker) and save it as this person's picture
+  Future<void> _changeAvatar() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 320, maxHeight: 320, imageQuality: 85);
+    if (x == null) return;
+    try {
+      final b = await x.readAsBytes();
+      final url = 'data:image/jpeg;base64,${base64Encode(b)}';
+      await Adm.rpc('admin_set_avatar', {'p_trainee': widget.name, 'p_url': url});
+      if (mounted) setState(() => _avatar = url);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر حفظ الصورة: $e')));
+    }
+  }
+
   List<Map<String, dynamic>> _msgs = [];
   final List<Map<String, dynamic>> _pend = [];
   Map<String, Map<String, dynamic>> _mk = {};
@@ -1017,7 +1034,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           title: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Row(children: [
-              Avatar(widget.name, path: widget.avatar, r: 25),
+              GestureDetector(onTap: _changeAvatar, child: Avatar(widget.name, path: _avatar ?? widget.avatar, r: 25)),
               const SizedBox(width: 16),
               Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),

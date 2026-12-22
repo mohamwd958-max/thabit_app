@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -37,7 +38,7 @@ class Avatar extends StatelessWidget {
     final c = CircleAvatar(
       radius: r,
       backgroundColor: const Color(0x1FFFFFFF),
-      backgroundImage: has ? NetworkImage(publicUrl(path!)) : null,
+      backgroundImage: has ? (path!.startsWith('data:') ? MemoryImage(base64Decode(path!.substring(path!.indexOf(',') + 1))) as ImageProvider : NetworkImage(publicUrl(path!))) : null,
       child: has ? null : Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: r * .8)),
     );
     if (ring == null) return c;

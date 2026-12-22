@@ -48,7 +48,7 @@ class _MessengerPageState extends State<MessengerPage> {
       final r = await Future.wait([
         Adm.all('trainee_messages?select=*&order=id.asc'),
         Adm.count('trainee_messages?select=id'),
-        Adm.get('basic_info?select=id,trainee,status_as_of_today&limit=2000'),
+        Adm.get('basic_info?select=id,trainee,status_as_of_today,most_recent_picture_url&limit=2000'),
         Adm.get('msg_profiles?select=*&limit=2000').catchError((_) => []),
         Adm.get('msg_conv_meta?select=*&archived=eq.true&limit=2000').catchError((_) => []),
         Adm.get('msg_status?select=*&expires_at=gt.${Uri.encodeComponent(DateTime.now().toUtc().toIso8601String())}&order=created_at.asc&limit=500').catchError((_) => []),
@@ -60,6 +60,13 @@ class _MessengerPageState extends State<MessengerPage> {
         _server = r[1] as int;
         _students = (r[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _prof = {for (final x in (r[3] as List)) ss(x['trainee']): Map<String, dynamic>.from(x as Map)};
+        for (final st in _students) {
+          final pic = ss(st['most_recent_picture_url']);
+          final n = ss(st['trainee']);
+          if (pic.isEmpty || n.isEmpty) continue;
+          final p = _prof.putIfAbsent(n, () => <String, dynamic>{'trainee': n});
+          if (ss(p['avatar_path']).isEmpty) p['avatar_path'] = pic;
+        }
         _arch = {for (final x in (r[4] as List)) ss(x['trainee'])};
         _st = (r[5] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _reacts = (r[6] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
