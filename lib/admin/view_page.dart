@@ -1,3 +1,4 @@
+import 'web_files.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../theme.dart';
@@ -31,10 +32,11 @@ class _ViewPageState extends State<ViewPage> {
   void initState() {
     super.initState();
     if (widget.tid.isNotEmpty) Adm.get('cur_settings?select=compass_view&trainee_id=eq.${widget.tid}').then((r) { if (r is List && r.isNotEmpty && mounted) setState(() => _cv = '${r[0]['compass_view'] ?? 'old'}'); }).catchError((_) {});
-    _c = WebViewController()
+    _c = WebViewController(onPermissionRequest: (r) => r.grant())
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => mounted ? setState(() => _load = false) : null))
       ..loadRequest(Uri.parse(widget.url));
+    attachFilePicker(_c);
   }
 
   @override

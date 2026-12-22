@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../api.dart';
 import '../theme.dart';
 import 'adm.dart';
+import 'web_files.dart';
 import 'ui.dart';
 
 const _kSite = 'https://mohamwd958-max.github.io/portal.github.io/';
@@ -73,6 +74,7 @@ class _YourSpaceState extends State<_YourSpaceStub> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
       ..loadRequest(Uri.parse(url));
+    attachFilePicker(c);
     if (mounted) setState(() => _c = c);
   }
 
@@ -187,6 +189,7 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.white)
         ..loadRequest(Uri.parse(_link));
+      attachFilePicker(c);
       if (!mounted) return;
       setState(() => _c = c);
     } catch (e) {
