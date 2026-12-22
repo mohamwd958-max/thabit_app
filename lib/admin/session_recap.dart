@@ -17,7 +17,10 @@ String recapTimeRange(Map<String, dynamic> r) {
   String fmt(dynamic t) {
     final s = '${t ?? ''}';
     if (s.length < 5) return '';
-    return s.substring(0, 5);
+    final h = int.tryParse(s.substring(0, 2));
+    if (h == null) return s.substring(0, 5);
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:${s.substring(3, 5)} ${h < 12 ? 'AM' : 'PM'}';
   }
   final a = fmt(r['start_time']), b = fmt(r['end_time']);
   return (a.isEmpty && b.isEmpty) ? '' : '$a – $b';
