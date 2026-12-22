@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../api.dart';
 import '../theme.dart';
 import 'student_api.dart';
+import 'student_groups.dart';
 
 String _randTag() {
   final r = math.Random();
@@ -297,7 +298,16 @@ class _StudentMessengerState extends State<StudentMessenger> with WidgetsBinding
         appBar: AppBar(
           backgroundColor: Th.card,
           title: const Text('الماسنجر', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
+          actions: [
+            IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+            PopupMenuButton<String>(
+              onSelected: (v) => Navigator.push(context, MaterialPageRoute(builder: (_) => v == 'acc' ? StudentAccountPage(token: widget.token) : StudentGroupsPage(token: widget.token))),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'acc', child: Text('My account')),
+                PopupMenuItem(value: 'grp', child: Text('المجموعات')),
+              ],
+            ),
+          ],
         ),
         body: Column(children: [
           if (_err.isNotEmpty) Container(width: double.infinity, color: const Color(0x33EF4444), padding: const EdgeInsets.all(6), child: Text(_err, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
