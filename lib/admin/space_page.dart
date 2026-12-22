@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../api.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'ui.dart';
@@ -39,19 +40,51 @@ class SpaceChoicePage extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _card(context, 'مساحتك انت', 'مساحتك الخاصة (قريبًا)', Icons.person_outline, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _YourSpaceStub()))),
+        _card(context, 'مساحتك انت', 'لوحتك الخاصة', Icons.person_outline, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _YourSpaceStub()))),
         _card(context, 'مساحة لمتدرب', 'افتح مساحة أي متدرب وشاركها برابط مؤقت', Icons.groups_outlined, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TraineePicker()))),
       ]),
     );
   }
 }
 
-class _YourSpaceStub extends StatelessWidget {
+class _YourSpaceStub extends StatefulWidget {
   const _YourSpaceStub();
   @override
+  State<_YourSpaceStub> createState() => _YourSpaceState();
+}
+
+class _YourSpaceState extends State<_YourSpaceStub> {
+  WebViewController? _c;
+  String _err = '';
+  @override
+  void initState() {
+    super.initState();
+    _go();
+  }
+
+  Future<void> _go() async {
+    final s = await StaffStore.load();
+    if (s == null) {
+      if (mounted) setState(() => _err = 'الجلسة انتهت، سجّل دخول تاني.');
+      return;
+    }
+    final url = '${_kSite}board.html#u=${Uri.encodeComponent(sbUrl)}&k=${Uri.encodeComponent(sbKey)}&t=${Uri.encodeComponent(s.access)}';
+    final c = WebViewController(onPermissionRequest: (r) => r.grant())
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
+      ..loadRequest(Uri.parse(url));
+    if (mounted) setState(() => _c = c);
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('مساحتك انت')),
-        body: const Center(child: Hint('قريبًا.')),
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Stack(children: [
+            if (_c != null) WebViewWidget(controller: _c!) else Center(child: _err.isEmpty ? const CircularProgressIndicator() : Text(_err, style: const TextStyle(color: Colors.black))),
+            Positioned(top: 8, left: 8, child: GestureDetector(onTap: () => Navigator.pop(context), child: Container(width: 36, height: 36, alignment: Alignment.center, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 6)]), child: const Icon(Icons.close, size: 18, color: Colors.black87)))),
+          ]),
+        ),
       );
 }
 
@@ -127,6 +160,7 @@ class TraineeSpacePage extends StatefulWidget {
 class _TraineeSpacePageState extends State<TraineeSpacePage> {
   WebViewController? _c;
   String _link = '';
+  String _share = ''; // preview-only link (pen + login to edit)
   String _expires = '';
   String _err = '';
 
@@ -144,6 +178,11 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
       if (token.isEmpty) throw Exception('no token');
       _expires = ss(m?['expires_at']);
       _link = '${_kSite}board.html?student#vt=$token';
+      try {
+        final t = await Adm.rpc('admin_space_trainee_link', {'p_trainee_id': widget.tid});
+        final tk = t is String ? t : ss(t);
+        if (tk.isNotEmpty) _share = '${_kSite}board.html?l=$tk';
+      } catch (_) {}
       final c = WebViewController(onPermissionRequest: (req) => req.grant())
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.white)
@@ -156,12 +195,14 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
   }
 
   Future<void> _copyLink() async {
-    await Clipboard.setData(ClipboardData(text: _link));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ الرابط ✓ شغال 24 ساعة')));
+    if (_share.isEmpty) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر إنشاء رابط المشاركة'))); return; }
+    await Clipboard.setData(ClipboardData(text: _share));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ رابط العرض ✓ (preview بس، التعديل بالقلم)')));
   }
 
   Future<void> _waLink() async {
-    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent('مساحة ${widget.name}:\n$_link')}');
+    if (_share.isEmpty) return;
+    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent('مساحة ${widget.name}:\n$_share')}');
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
