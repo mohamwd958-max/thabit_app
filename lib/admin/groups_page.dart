@@ -125,7 +125,14 @@ Future<bool?> showGroupEditor(BuildContext context, List<Map<String, dynamic>> s
                   CheckboxListTile(
                     dense: true,
                     value: members.contains(ss(s['id'])),
-                    onChanged: (v) => set(() { v == true ? members.add(ss(s['id'])) : (members.remove(ss(s['id'])), senders.remove(ss(s['id']))); }),
+                    onChanged: (v) => set(() {
+                      if (v == true) {
+                        members.add(ss(s['id']));
+                      } else {
+                        members.remove(ss(s['id']));
+                        senders.remove(ss(s['id']));
+                      }
+                    }),
                     title: Text(ss(s['trainee']), style: const TextStyle(color: Th.cream)),
                     secondary: mode == 'custom' && members.contains(ss(s['id']))
                         ? IconButton(icon: Icon(Icons.edit, size: 18, color: senders.contains(ss(s['id'])) ? kAc : kInk2), onPressed: () => set(() { senders.contains(ss(s['id'])) ? senders.remove(ss(s['id'])) : senders.add(ss(s['id'])); }))
@@ -248,9 +255,13 @@ class _GroupChatPageState extends State<GroupChatPage> {
     );
     if (a == null) return;
     final id = m['id'];
-    if (a == 'del') await Adm.rpc('admin_group_msg_delete', {'p_id': id});
-    else if (a == 'unpin') await Adm.rpc('admin_group_pin', {'p_id': id, 'p_hours': null});
-    else await Adm.rpc('admin_group_pin', {'p_id': id, 'p_hours': int.parse(a.substring(3))});
+    if (a == 'del') {
+      await Adm.rpc('admin_group_msg_delete', {'p_id': id});
+    } else if (a == 'unpin') {
+      await Adm.rpc('admin_group_pin', {'p_id': id, 'p_hours': null});
+    } else {
+      await Adm.rpc('admin_group_pin', {'p_id': id, 'p_hours': int.parse(a.substring(3))});
+    }
     _load();
   }
 
