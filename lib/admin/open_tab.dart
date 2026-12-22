@@ -5,6 +5,7 @@ import '../theme.dart';
 import 'adm.dart';
 import 'session_review.dart';
 import 'ui.dart';
+import 'links_panel.dart';
 
 /// Dashboard > Open: sessions running now (live timer) and finished ones still waiting to be reviewed.
 class OpenTab extends StatefulWidget {
@@ -297,8 +298,22 @@ class _OpenTabState extends State<OpenTab> {
     );
   }
 
+  int _sub = 0; // 0 = sessions, 1 = links
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(children: [
+            Pill('الجلسات', _sub == 0, () => setState(() => _sub = 0)),
+            const SizedBox(width: 8),
+            Pill('Links', _sub == 1, () => setState(() => _sub = 1)),
+          ]),
+        ),
+        Expanded(child: _sub == 0 ? _sessionsBody(context) : const LinksPanel()),
+      ]);
+
+  Widget _sessionsBody(BuildContext context) {
     final all = [..._run.map((e) => (e, true)), ..._pend.map((e) => (e, false))];
     return RefreshIndicator(
       color: Th.onInk,
