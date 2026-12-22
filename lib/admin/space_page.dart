@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:record/record.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../api.dart';
@@ -174,17 +175,12 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
 
   Future<void> _mint() async {
     try {
-      final r = await Adm.rpc('admin_space_link', {'p_trainee_id': widget.tid, 'p_hours': 24});
-      final m = r is Map ? r : (r is List && r.isNotEmpty ? r.first : null);
-      final token = ss(m?['token']);
-      if (token.isEmpty) throw Exception('no token');
-      _expires = ss(m?['expires_at']);
-      _link = '${_kSite}board.html?student#vt=$token';
-      try {
-        final t = await Adm.rpc('admin_space_trainee_link', {'p_trainee_id': widget.tid});
-        final tk = t is String ? t : ss(t);
-        if (tk.isNotEmpty) _share = '${_kSite}board.html?l=$tk';
-      } catch (_) {}
+      // the app opens the board as the trainer (staff session): pen/mic grants, who's inside, links panel all work
+      await Adm.rpc('admin_space_trainee_board', {'p_trainee_id': widget.tid});
+      final st = await StaffStore.load();
+      if (st == null) throw Exception('الجلسة انتهت، سجّل دخول تاني');
+      try { await AudioRecorder().hasPermission(); } catch (_) {} // asks Android for the mic once
+      _link = '${_kSite}board.html?b=${Uri.encodeComponent('${widget.tid}~main')}#u=${Uri.encodeComponent(sbUrl)}&k=${Uri.encodeComponent(sbKey)}&t=${Uri.encodeComponent(st.access)}';
       final c = WebViewController(onPermissionRequest: (req) => req.grant())
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.white)
@@ -197,13 +193,24 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
     }
   }
 
+  /// a fresh preview link, made only when asked (so the Links tab isn't flooded)
+  Future<void> _ensureShare() async {
+    try {
+      final t = await Adm.rpc('admin_space_trainee_link', {'p_trainee_id': widget.tid});
+      final tk = t is String ? t : ss(t);
+      if (tk.isNotEmpty) _share = '${_kSite}board.html?l=$tk';
+    } catch (_) {}
+  }
+
   Future<void> _copyLink() async {
+    await _ensureShare();
     if (_share.isEmpty) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر إنشاء رابط المشاركة'))); return; }
     await Clipboard.setData(ClipboardData(text: _share));
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ رابط العرض ✓ (preview بس، التعديل بالقلم)')));
   }
 
   Future<void> _waLink() async {
+    await _ensureShare();
     if (_share.isEmpty) return;
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent('مساحة ${widget.name}:\n$_share')}');
     try {
