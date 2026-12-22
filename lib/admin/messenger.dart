@@ -5,6 +5,7 @@ import '../theme.dart';
 import 'adm.dart';
 import 'chat.dart';
 import 'status.dart';
+import 'account_sheet.dart';
 import 'assistant_chat.dart';
 import 'ui.dart';
 
@@ -189,13 +190,20 @@ class _MessengerPageState extends State<MessengerPage> {
         TextField(onChanged: (v) => setState(() => _q = v), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'Search for a trainee…', hintStyle: const TextStyle(color: kInk2), prefixIcon: const Icon(Icons.search, color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)))),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${_all!.length} رسالة · ${by.length} محادثة${ok ? ' · كله اتحمّل ✓' : ' · ⚠ السيرفر فيه $_server'}', style: TextStyle(color: ok ? kInk2 : const Color(0xFFF87171), fontSize: 12))),
         if (!_showArch) _asstRow(),
+        if (!_showArch) ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Avatar(ss(_prof[kAdminProfile]?['nickname']).isEmpty ? 'أنا' : ss(_prof[kAdminProfile]?['nickname']), path: ss(_prof[kAdminProfile]?['avatar_path']), r: 22),
+          title: Text(ss(_prof[kAdminProfile]?['nickname']).isEmpty ? 'حسابك' : ss(_prof[kAdminProfile]?['nickname']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700)),
+          subtitle: const Text('حسابك · الاسم والصورة والوصف', style: TextStyle(color: kInk2, fontSize: 12)),
+          onTap: () => showAccountSheet(context, _prof[kAdminProfile] ?? <String, dynamic>{}, _load),
+        ),
         if (!_showArch) StatusStrip(items: _st, profiles: _prof, onAdd: _addStatus, onOpen: _openStatus),
         if (archivedCount > 0 || _showArch) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => setState(() => _showArch = !_showArch), icon: Icon(_showArch ? Icons.arrow_back : Icons.archive_outlined, size: 18), label: Text(_showArch ? 'رجوع للمحادثات' : 'المؤرشف ($archivedCount)'))),
         for (final n in list)
           GestureDetector(
             onLongPress: () => _convMenu(n, ids[n]),
             onTap: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, id: ids[n], count: (by[n] ?? []).length, avatar: ss(_prof[n]?['avatar_path']))));
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(name: n, bio: ss(_prof[n]?['bio']), id: ids[n], count: (by[n] ?? []).length, avatar: ss(_prof[n]?['avatar_path']))));
               _load();
             },
             child: Container(

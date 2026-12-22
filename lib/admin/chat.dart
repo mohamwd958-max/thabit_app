@@ -15,6 +15,7 @@ import '../api.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'status.dart';
+import 'account_sheet.dart';
 import 'ui.dart';
 
 String mediaUrl(Map m) {
@@ -305,7 +306,8 @@ class ChatPage extends StatefulWidget {
   final String? id;
   final int count;
   final String? avatar;
-  const ChatPage({super.key, required this.name, this.id, this.count = 0, this.avatar});
+  final String bio;
+  const ChatPage({super.key, required this.name, this.id, this.count = 0, this.avatar, this.bio = ''});
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
@@ -1034,7 +1036,7 @@ class _ChatPageState extends State<ChatPage> with SingleTickerProviderStateMixin
           title: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Row(children: [
-              GestureDetector(onTap: _changeAvatar, child: Avatar(widget.name, path: _avatar ?? widget.avatar, r: 25)),
+              GestureDetector(onTap: () => showProfileCard(context, widget.name, _avatar ?? widget.avatar ?? '', widget.bio, onChange: _changeAvatar), child: Avatar(widget.name, path: _avatar ?? widget.avatar, r: 25)),
               const SizedBox(width: 16),
               Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
