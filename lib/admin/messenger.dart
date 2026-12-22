@@ -6,6 +6,7 @@ import 'adm.dart';
 import 'chat.dart';
 import 'status.dart';
 import 'account_sheet.dart';
+import 'groups_page.dart';
 import 'assistant_chat.dart';
 import 'ui.dart';
 
@@ -190,6 +191,13 @@ class _MessengerPageState extends State<MessengerPage> {
         TextField(onChanged: (v) => setState(() => _q = v), style: const TextStyle(color: Th.cream), decoration: InputDecoration(hintText: 'Search for a trainee…', hintStyle: const TextStyle(color: kInk2), prefixIcon: const Icon(Icons.search, color: kInk2), isDense: true, filled: true, fillColor: const Color(0x0DFFFFFF), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kGbd)))),
         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${_all!.length} رسالة · ${by.length} محادثة${ok ? ' · كله اتحمّل ✓' : ' · ⚠ السيرفر فيه $_server'}', style: TextStyle(color: ok ? kInk2 : const Color(0xFFF87171), fontSize: 12))),
         if (!_showArch) _asstRow(),
+        if (!_showArch) ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CircleAvatar(radius: 22, backgroundColor: Color(0x1FFFFFFF), child: Icon(Icons.groups_outlined, color: Th.cream)),
+          title: const Text('المجموعات', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w700)),
+          subtitle: const Text('اعمل مجموعة وأضف ناس وتحكم في مين يرد', style: TextStyle(color: kInk2, fontSize: 12)),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GroupsPage())),
+        ),
         if (!_showArch) ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Avatar(ss(_prof[kAdminProfile]?['nickname']).isEmpty ? 'أنا' : ss(_prof[kAdminProfile]?['nickname']), path: ss(_prof[kAdminProfile]?['avatar_path']), r: 22),
