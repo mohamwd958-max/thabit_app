@@ -103,7 +103,7 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
   RouteData _route = RouteData();
   List<TextEditingController> _cells = [];
   List<Map<String, dynamic>> _flags = [];
-  List<Map<String, dynamic>> _prev = [];
+
   final Set<String> _autoLogged = {};
   String _msg = '';
   bool _busy = false;
@@ -202,13 +202,6 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
     try {
       final f = await Adm.get('trainer_flags?select=id,note,kind&trainee_id=eq.$tid&done=eq.false&order=id.desc');
       if (f is List && mounted) setState(() => _flags = f.map((e) => Map<String, dynamic>.from(e as Map)).toList());
-    } catch (_) {}
-    try {
-      final pv = await Adm.get('review_items?select=subject,content,day&trainee_id=eq.$tid&day=lt.$day&order=day.desc,id.asc&limit=30');
-      if (pv is List && pv.isNotEmpty) {
-        final d0 = ss(pv.first['day']);
-        if (mounted) setState(() => _prev = pv.where((e) => ss(e['day']) == d0).map((e) => Map<String, dynamic>.from(e as Map)).toList());
-      }
     } catch (_) {}
     // things added during the session (dandana / dictionary / resources) auto-log into the
     // private Log cells below as "this was done" — never sent to the student on their own.
@@ -380,11 +373,6 @@ class _SessionReviewPageState extends State<SessionReviewPage> {
               Wrap(spacing: 10, children: [_f('رقم الجلسة', _n, kb: TextInputType.number, w: 150), _f('التاريخ', _d, w: 150, ltr: true), _f('البداية', _s, w: 150, ltr: true), _f('النهاية', _e, w: 150, ltr: true)]),
               _f('العنوان (من البوصلة، عدّله لو عايز)', _t),
               _f('العنوان الفرعي', _u),
-              if (_prev.isNotEmpty) ...[
-                Text('📋 كان مطلوب منه في الجلسة اللي فاتت (${ss(_prev.first['day'])}) — اسأله وقيّمه تحت في Review و Compliance', style: const TextStyle(color: kInk2, fontSize: 12)),
-                for (final e in _prev) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• ${ss(e['subject']).isEmpty ? '' : '${ss(e['subject'])}: '}${ss(e['content'])}', style: const TextStyle(color: Th.cream, fontSize: 13))),
-                const SizedBox(height: 12),
-              ],
               const Text('Metrics (من 10)', style: TextStyle(color: kInk2, fontSize: 12)),
               const SizedBox(height: 4),
               Wrap(spacing: 10, children: [for (final e in {'attendance': 'Attendance', 'attitude': 'Attitude', 'soft_skills': 'Soft skills', 'performance': 'Performance', 'revision': 'Review (المراجعة)', 'compliance': 'Compliance (الالتزام)'}.entries) _f(e.value, _mt[e.key]!, kb: const TextInputType.numberWithOptions(decimal: true), w: 150)]),
