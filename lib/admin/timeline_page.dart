@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'add_session.dart';
+import 'anchor_kit.dart';
 import 'session_recap.dart';
 import 'ui.dart';
 
@@ -17,6 +18,7 @@ class TimelinePage extends StatefulWidget {
 
 class _TimelinePageState extends State<TimelinePage> {
   List<Map<String, dynamic>> _rows = [];
+  Map<String, List<Map<String, dynamic>>> _anc = {};
   bool _loaded = false;
   String _err = '';
 
@@ -29,9 +31,16 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _load() async {
     try {
       final r = await Adm.all('session_live?select=id,trainee_id,day,session_number,title,sub_title,status,start_time,end_time,summary&trainee_id=eq.${widget.tid}&order=day.desc,session_number.desc&limit=500');
+      final an = <String, List<Map<String, dynamic>>>{};
+      try {
+        for (final x in await Adm.all('session_anchors?select=*&trainee_id=eq.${widget.tid}&order=day.desc,created_at.desc')) {
+          an.putIfAbsent('${x['day']}', () => []).add(x);
+        }
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _rows = r;
+        _anc = an;
         _loaded = true;
         _err = '';
       });
@@ -73,7 +82,10 @@ class _TimelinePageState extends State<TimelinePage> {
     for (final r in _rows) {
       byDay.putIfAbsent('${r['day']}', () => []).add(r);
     }
-    final days = byDay.keys.toList();
+    for (final d in _anc.keys) {
+      byDay.putIfAbsent(d, () => []);
+    }
+    final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
       appBar: AppBar(
         title: Text('Timeline · ${widget.name}'),
@@ -84,7 +96,7 @@ class _TimelinePageState extends State<TimelinePage> {
           ? const Center(child: CircularProgressIndicator(color: Th.ink))
           : _err.isNotEmpty
               ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('تعذّر تحميل الـ Timeline: $_err', style: const TextStyle(color: Th.cream), textAlign: TextAlign.center)))
-              : _rows.isEmpty
+              : (_rows.isEmpty && _anc.isEmpty)
                   ? Center(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         const Text('مفيش جلسات متسجّلة لسه.', style: TextStyle(color: kInk2)),
@@ -101,6 +113,7 @@ class _TimelinePageState extends State<TimelinePage> {
                         return GestureDetector(
                           onTap: sessions.length > 1 ? () => _openDay(day, sessions) : null,
                           child: ACard(title: sessions.length > 1 ? '$day (${sessions.length} جلسات منفصلة)' : day, children: [
+                          for (final a in (_anc[day] ?? const <Map<String, dynamic>>[])) AnchorView(a: a),
                           for (final r in sessions)
                             InkWell(
                               borderRadius: BorderRadius.circular(12),

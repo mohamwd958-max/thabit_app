@@ -5,6 +5,7 @@ import '../theme.dart';
 import 'adm.dart';
 import 'ui.dart';
 import 'route_editor.dart';
+import 'anchor_kit.dart';
 
 /// Fixed order, never reordered. out = speaking (right), in = input (left).
 const kBuckets = [
@@ -388,6 +389,7 @@ class _Ls {
 
 class _WeekPageState extends State<WeekPage> {
   final List<_Ls> _ls = [];
+  Map<String, List<Map<String, dynamic>>> _anc = {};
   late final TextEditingController _title = TextEditingController(text: ss(widget.week['title']));
   late bool _active = widget.week['active'] == true, _wdone = widget.week['done'] == true;
   bool _loading = true;
@@ -406,12 +408,38 @@ class _WeekPageState extends State<WeekPage> {
       _ls.add(_Ls(num.tryParse(ss(m['day_no']))?.toInt() ?? _ls.length + 1, m['done'] == true, ss(m['plan']), ss(m['log']), ss(m['guidance']), date: ss(m['day_date']), sdays: [for (final d in (m['session_days'] as List? ?? [])) '$d']));
     }
     await _pullRoute();
+    await _loadAnc();
     if (_ls.isEmpty) _ls.add(_Ls(1, false, '', '', ''));
     if (mounted) setState(() => _loading = false);
   }
 
   void _toast(String m) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> _loadAnc() async {
+    try {
+      final m = <String, List<Map<String, dynamic>>>{};
+      for (final x in await Adm.all('session_anchors?select=*&trainee_id=eq.${widget.week['trainee_id']}&order=day.desc,created_at.desc')) {
+        m.putIfAbsent('${x['day']}', () => []).add(x);
+      }
+      if (mounted) setState(() => _anc = m);
+    } catch (_) {}
+  }
+
+  Future<void> _addAnchor(_Ls l) async {
+    var day = l.date.isNotEmpty ? l.date : (l.sdays.isNotEmpty ? l.sdays.first : '');
+    if (day.isEmpty) {
+      final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime.now().add(const Duration(days: 365)));
+      if (d == null) return;
+      day = _k(d);
+      setState(() => l.date = day);
+      await _save(l, quiet: true);
+    }
+    if (await addAnchorFlow(context, tid: '${widget.week['trainee_id']}', day: day)) {
+      await _loadAnc();
+      _toast('اتحفظ ✓');
+    }
   }
 
   List<String> _lines(String t) => t.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
@@ -646,6 +674,13 @@ class _WeekPageState extends State<WeekPage> {
             IconButton(onPressed: () => _del(l), icon: const Icon(Icons.close, color: kInk2, size: 18)),
           ]),
           if (l.date.isNotEmpty || l.sdays.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), child: Align(alignment: Alignment.centerRight, child: Text('📅 ${l.date}${l.sdays.isEmpty ? '' : ' · من خط السير: ${l.sdays.join('، ')}'}', style: const TextStyle(color: kInk2, fontSize: 11.5)))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final a in (_anc[l.date.isNotEmpty ? l.date : (l.sdays.isNotEmpty ? l.sdays.first : '-')] ?? const <Map<String, dynamic>>[])) AnchorView(a: a),
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _addAnchor(l), icon: const Icon(Icons.add, size: 16), label: const Text('أنكر', style: TextStyle(fontSize: 12)))),
+            ]),
+          ),
           if (l.open) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: Column(children: [_f('اللي تم الانتهاء منه', 'اللي اتعمل فعلًا…', l.log), _f('Hint / Guidance (ليك)', 'توجيه للمدرب…', l.guidance)])),
         ]),
       );

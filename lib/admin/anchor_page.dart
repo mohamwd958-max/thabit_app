@@ -9,7 +9,7 @@ import '../theme.dart';
 import 'adm.dart';
 import 'status.dart' show randTag;
 import 'ui.dart';
-import 'upload_voices_page.dart' show Recorder;
+import 'anchor_kit.dart';
 
 /// Per-trainee "Anchor": a quick voice/photo capture, kept simple on purpose — no task
 /// attached to it, just saved for a given day so the trainer can come back to it any time
@@ -123,67 +123,9 @@ class _AnchorPageState extends State<AnchorPage> {
   }
 
   Future<void> _addFor(String day) async {
-    String kind = 'voice';
-    final title = TextEditingController();
-    bool visible = false;
-    String? recPath;
-    int recSecs = 0;
-    XFile? img;
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF141416),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (c) => StatefulBuilder(
-        builder: (c, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(c).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('أنكر جديد · $day', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, children: [
-                ChoiceChip(label: const Text('🎙 صوت'), selected: kind == 'voice', selectedColor: kAc, backgroundColor: Colors.transparent, side: const BorderSide(color: kGbd), labelStyle: TextStyle(color: kind == 'voice' ? Colors.black : Th.cream, fontWeight: FontWeight.w700), onSelected: (_) => setS(() => kind = 'voice')),
-                ChoiceChip(label: const Text('🖼 صورة'), selected: kind == 'photo', selectedColor: kAc, backgroundColor: Colors.transparent, side: const BorderSide(color: kGbd), labelStyle: TextStyle(color: kind == 'photo' ? Colors.black : Th.cream, fontWeight: FontWeight.w700), onSelected: (_) => setS(() => kind = 'photo')),
-              ]),
-              const SizedBox(height: 12),
-              if (kind == 'voice') ...[
-                Recorder(onConfirm: (p, s) => setS(() { recPath = p; recSecs = s; }), confirmLabel: 'تمام'),
-                if (recPath != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('تسجيل جاهز ($recSecs ث) ✓', style: const TextStyle(color: kAc))),
-              ] else ...[
-                Wrap(spacing: 8, children: [
-                  OutlinedButton.icon(onPressed: () async { final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85); if (x != null) setS(() => img = x); }, icon: const Icon(Icons.photo_library_outlined, size: 18), label: const Text('من المعرض')),
-                  OutlinedButton.icon(onPressed: () async { final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85); if (x != null) setS(() => img = x); }, icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('كاميرا')),
-                ]),
-                if (img != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('صورة جاهزة ✓', style: const TextStyle(color: kAc))),
-              ],
-              const SizedBox(height: 12),
-              TextField(controller: title, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, hintText: 'اسم/تفاصيل (اختياري)', hintStyle: TextStyle(color: kInk2), border: OutlineInputBorder(borderSide: BorderSide(color: kGbd)), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: kGbd)))),
-              const SizedBox(height: 8),
-              CheckboxListTile(contentPadding: EdgeInsets.zero, activeColor: kAc, controlAffinity: ListTileControlAffinity.leading, value: visible, onChanged: (v) => setS(() => visible = v == true), title: const Text('تظهر تفاصيله للطالب', style: TextStyle(color: Th.cream, fontSize: 13))),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: (kind == 'voice' ? recPath != null : img != null) ? () => Navigator.pop(c, true) : null,
-                child: const Text('حفظ'),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-    if (saved != true) return;
-    try {
-      final ts = DateTime.now().millisecondsSinceEpoch;
-      final ext = kind == 'voice' ? 'm4a' : 'jpg';
-      final path = '${widget.tid}/$ts-${randTag()}.$ext';
-      final f = kind == 'voice' ? File(recPath!) : File(img!.path);
-      final mime = kind == 'voice' ? 'audio/mp4' : 'image/jpeg';
-      final r = await http.post(Uri.parse('$sbUrl/storage/v1/object/anchors/$path'), headers: {'apikey': sbKey, 'Authorization': 'Bearer $sbKey', 'Content-Type': mime, 'x-upsert': 'false'}, body: await f.readAsBytes());
-      if (r.statusCode >= 300) throw Exception('الرفع فشل (${r.statusCode})');
-      await Adm.post('session_anchors', {'trainee_id': widget.tid, 'day': day, 'kind': kind, 'bucket': 'anchors', 'path': path, 'title': title.text.trim(), 'visible_to_trainee': visible, 'created_by': 'admin'});
+    if (await addAnchorFlow(context, tid: widget.tid, day: day)) {
       await _load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتحفظ ✓')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -225,7 +167,7 @@ class _AnchorPageState extends State<AnchorPage> {
       await Adm.post('trainee_messages', {
         'trainee': widget.name,
         'sender': 'trainer',
-        'kind': a['kind'] == 'voice' ? 'audio' : 'image',
+        'kind': a['kind'] == 'voice' ? 'audio' : (a['kind'] == 'photo' ? 'image' : 'file'),
         'body': ss(a['title']).isEmpty ? null : ss(a['title']),
         'media_bucket': a['bucket'],
         'media_path': a['path'],
@@ -237,28 +179,24 @@ class _AnchorPageState extends State<AnchorPage> {
   }
 
   Widget _anchorTile(Map<String, dynamic> a) {
-    final isVoice = a['kind'] == 'voice';
-    final byTrainee = a['created_by'] == 'trainee';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(border: Border.all(color: kGbd), borderRadius: BorderRadius.circular(14)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(isVoice ? Icons.mic : Icons.image, size: 16, color: kAc),
-          const SizedBox(width: 6),
-          Expanded(child: Text(ss(a['title']).isEmpty ? (isVoice ? 'تسجيل صوتي' : 'صورة') : ss(a['title']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700, fontSize: 13.5))),
-          if (byTrainee) Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(border: Border.all(color: const Color(0xFFF59E0B)), borderRadius: BorderRadius.circular(99)), child: const Text('من الطالب', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 10.5))),
-        ]),
-        if (!isVoice) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(_url(a), height: 150, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()))),
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          OutlinedButton.icon(onPressed: () => _shareInMessenger(a), icon: const Icon(Icons.send, size: 14), label: const Text('المرسال', style: TextStyle(fontSize: 11.5))),
-          OutlinedButton.icon(onPressed: () => _shareWhatsapp(a), icon: const Icon(Icons.chat, size: 14, color: Color(0xFF25D366)), label: const Text('واتساب', style: TextStyle(fontSize: 11.5, color: Color(0xFF25D366)))),
-          OutlinedButton.icon(onPressed: () => _copyLink(a), icon: const Icon(Icons.link, size: 14), label: const Text('نسخ الرابط', style: TextStyle(fontSize: 11.5))),
-        ]),
-      ]),
-    );
+    final media = const {'voice', 'photo', 'video', 'file'}.contains('${a['kind']}');
+    return AnchorView(a: a, extra: [
+      if (media) OutlinedButton.icon(onPressed: () => _shareInMessenger(a), icon: const Icon(Icons.send, size: 14), label: const Text('المرسال', style: TextStyle(fontSize: 11.5))),
+      if (media) OutlinedButton.icon(onPressed: () => _shareWhatsapp(a), icon: const Icon(Icons.chat, size: 14, color: Color(0xFF25D366)), label: const Text('واتساب', style: TextStyle(fontSize: 11.5, color: Color(0xFF25D366)))),
+      if (media) OutlinedButton.icon(onPressed: () => _copyLink(a), icon: const Icon(Icons.link, size: 14), label: const Text('نسخ الرابط', style: TextStyle(fontSize: 11.5))),
+      OutlinedButton.icon(onPressed: () => _del(a), icon: const Icon(Icons.delete_outline, size: 14, color: Color(0xFFEF4444)), label: const Text('مسح', style: TextStyle(fontSize: 11.5, color: Color(0xFFEF4444)))),
+    ]);
+  }
+
+  Future<void> _del(Map a) async {
+    final ok = await showDialog<bool>(context: context, builder: (d) => AlertDialog(backgroundColor: const Color(0xFF1B1B1F), title: const Text('تمسح الأنكر ده؟', style: TextStyle(color: Th.cream, fontSize: 15)), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('لأ')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('امسح'))]));
+    if (ok != true) return;
+    try {
+      await Adm.delete('session_anchors?id=eq.${a['id']}');
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   Widget _dayCell(String day) {
