@@ -163,7 +163,6 @@ class TraineeSpacePage extends StatefulWidget {
 class _TraineeSpacePageState extends State<TraineeSpacePage> {
   WebViewController? _c;
   String _link = '';
-  String _share = ''; // preview-only link (pen + login to edit)
   String _expires = '';
   String _err = '';
 
@@ -193,31 +192,68 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
     }
   }
 
-  /// a fresh preview link, made only when asked (so the Links tab isn't flooded)
-  Future<void> _ensureShare() async {
+  Future<Map<String, String>?> _links() async {
     try {
-      final t = await Adm.rpc('admin_space_trainee_link', {'p_trainee_id': widget.tid});
-      final tk = t is String ? t : ss(t);
-      if (tk.isNotEmpty) _share = '${_kSite}board.html?l=$tk';
-    } catch (_) {}
-  }
-
-  Future<void> _copyLink() async {
-    await _ensureShare();
-    if (_share.isEmpty) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر إنشاء رابط المشاركة'))); return; }
-    await Clipboard.setData(ClipboardData(text: _share));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ رابط العرض ✓ (preview بس، التعديل بالقلم)')));
-  }
-
-  Future<void> _waLink() async {
-    await _ensureShare();
-    if (_share.isEmpty) return;
-    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent('مساحة ${widget.name}:\n$_share')}');
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final r = await Adm.rpc('admin_space_trainee_share', {'p_trainee_id': widget.tid});
+      if (r is Map) return {'view': '${_kSite}board.html?l=${r['view']}', 'owner': '${_kSite}board.html?l=${r['view']}#k=${r['owner']}'};
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر إنشاء الرابط: $e')));
     }
+    return null;
+  }
+
+  Future<void> _shareSheet() async {
+    final l = await _links();
+    if (l == null || !mounted) return;
+    Widget row(String title, String sub, String url, {bool warn = false}) => Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: warn ? const Color(0xFFFFF4E5) : const Color(0xFFF3F5F4), borderRadius: BorderRadius.circular(14)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.black)),
+            const SizedBox(height: 2),
+            Text(sub, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('نسخ'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: url));
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ ✓')));
+                },
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(
+                icon: const Icon(Icons.chat, size: 16, color: Color(0xFF25D366)),
+                label: const Text('واتساب'),
+                onPressed: () async {
+                  final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent('مساحة ${widget.name}:\n$url')}');
+                  try { await launchUrl(uri, mode: LaunchMode.externalApplication); } catch (_) {}
+                },
+              )),
+            ]),
+          ]),
+        );
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('مشاركة المساحة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Colors.black)),
+            const SizedBox(height: 12),
+            row('عرض فقط', 'للطالب أو أي حد: يشوف بس. التعديل بالقلم وlogin.', l['view']!),
+            row('تعديل كامل', 'رابطك الشخصي: تعدّل من أي جهاز من غير login. متبعتوش لحد.', l['owner']!, warn: true),
+            const Text('الرابط ثابت ومش بيخلص مدته.', style: TextStyle(fontSize: 11, color: Colors.black45)),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
@@ -234,11 +270,7 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
             child: Row(children: [
               _round(Icons.close, () => Navigator.pop(context)),
               const Spacer(),
-              if (_link.isNotEmpty) ...[
-                _round(Icons.link, _copyLink),
-                const SizedBox(width: 6),
-                _round(Icons.chat, _waLink, color: const Color(0xFF25D366)),
-              ],
+              if (_link.isNotEmpty) _round(Icons.share, _shareSheet),
             ]),
           ),
         ]),
