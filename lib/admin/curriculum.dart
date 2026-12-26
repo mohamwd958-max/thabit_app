@@ -390,6 +390,7 @@ class _Ls {
 class _WeekPageState extends State<WeekPage> {
   final List<_Ls> _ls = [];
   Map<String, List<Map<String, dynamic>>> _anc = {};
+  late int? _aa = int.tryParse(ss(widget.week['anchor_a'])), _ab = int.tryParse(ss(widget.week['anchor_b']));
   late final TextEditingController _title = TextEditingController(text: ss(widget.week['title']));
   late bool _active = widget.week['active'] == true, _wdone = widget.week['done'] == true;
   bool _loading = true;
@@ -415,6 +416,80 @@ class _WeekPageState extends State<WeekPage> {
 
   void _toast(String m) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Map<String, dynamic>? _anchorById(int? id) {
+    if (id == null) return null;
+    for (final l in _anc.values) {
+      for (final a in l) {
+        if ('${a['id']}' == '$id') return a;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _pick(bool first) async {
+    final all = [for (final e in _anc.entries) ...e.value]..sort((a, b) => '${b['day']}'.compareTo('${a['day']}'));
+    if (all.isEmpty) return _toast('مفيش أنكر متسجل للطالب ده لسه. ضيف أنكر على يوم الأول.');
+    final pick = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: const Color(0xFF1B1B1F),
+      isScrollControlled: true,
+      builder: (b) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(b).size.height * .7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
+            Text(first ? 'اختار الأنكر الأول (البداية)' : 'اختار الأنكر التاني (النهاية)', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 15)),
+            for (final a in all) ListTile(dense: true, leading: Icon(switch ('${a['kind']}') { 'voice' => Icons.mic, 'photo' => Icons.image, 'video' => Icons.videocam, 'text' => Icons.notes, 'link' => Icons.link, _ => Icons.attach_file }, color: kAc, size: 18), title: Text('${a['day']}', style: const TextStyle(color: Th.cream)), subtitle: Text(ss(a['title']).isEmpty ? '${a['kind']}' : ss(a['title']), style: const TextStyle(color: kInk2, fontSize: 12)), onTap: () => Navigator.pop(b, a)),
+          ]),
+        ),
+      ),
+    );
+    if (pick == null) return;
+    final id = int.tryParse('${pick['id']}');
+    setState(() => first ? _aa = id : _ab = id);
+    _wk(first ? {'anchor_a': id} : {'anchor_b': id});
+  }
+
+  Widget _dot(Map<String, dynamic>? a, int n) => GestureDetector(
+        onTap: a == null ? () => _pick(n == 1) : () => showDialog(context: context, builder: (d) => Dialog(backgroundColor: const Color(0xFF1B1B1F), child: Padding(padding: const EdgeInsets.all(12), child: Column(mainAxisSize: MainAxisSize.min, children: [Text('نقطة $n · ${a['day']}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800)), const SizedBox(height: 8), AnchorView(a: a)])))),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 34, height: 34, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: a == null ? Colors.transparent : kAc, border: Border.all(color: a == null ? kInk2 : kAc, width: 2)), child: Text('$n', style: TextStyle(fontWeight: FontWeight.w900, color: a == null ? kInk2 : Colors.black))),
+          const SizedBox(height: 4),
+          Text(a == null ? 'اختار' : '${a['day']}', style: TextStyle(color: a == null ? kInk2 : Th.cream, fontSize: 11.5)),
+        ]),
+      );
+
+  /// Two points (first / last anchor of the week) joined by a line with one small dot per day between them.
+  Widget _pair() {
+    final a = _anchorById(_aa), b = _anchorById(_ab);
+    int between = 0;
+    if (a != null && b != null) {
+      final da = DateTime.tryParse('${a['day']}'), db = DateTime.tryParse('${b['day']}');
+      if (da != null && db != null) between = (db.difference(da).inDays.abs() - 1).clamp(0, 14);
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: kGbd)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('مقارنة الأنكر (أول الأسبوع ← آخره)', style: TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13)),
+        const SizedBox(height: 12),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _dot(a, 1),
+            Expanded(child: Padding(padding: const EdgeInsets.only(top: 16), child: Stack(alignment: Alignment.center, children: [Container(height: 2, color: kGbd), if (between > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [for (var i = 0; i < between; i++) Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: kInk2))])]))),
+            _dot(b, 2),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          TextButton(onPressed: () => _pick(true), child: Text(a == null ? 'اختار النقطة 1' : 'غيّر النقطة 1', style: const TextStyle(fontSize: 12))),
+          TextButton(onPressed: () => _pick(false), child: Text(b == null ? 'اختار النقطة 2' : 'غيّر النقطة 2', style: const TextStyle(fontSize: 12))),
+        ]),
+      ]),
+    );
   }
 
   Future<void> _loadAnc() async {
@@ -653,6 +728,7 @@ class _WeekPageState extends State<WeekPage> {
               Row(children: [Expanded(child: TextField(controller: _title, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'عنوان الأسبوع'))), IconButton(onPressed: () { _wk({'title': _title.text.trim()}); _toast('اتحفظ ✓'); }, icon: const Icon(Icons.check, color: kAc))]),
               SwitchListTile(contentPadding: EdgeInsets.zero, activeColor: const Color(0xFF22C55E), title: const Text('شغالين عليه دلوقتي (إطار أخضر عند الطالب)', style: TextStyle(color: Th.cream, fontSize: 13.5)), value: _active, onChanged: (v) { setState(() => _active = v); _wk({'active': v}); }),
               SwitchListTile(contentPadding: EdgeInsets.zero, activeColor: kAc, title: const Text('الأسبوع خلص (يتلوّن كله)', style: TextStyle(color: Th.cream, fontSize: 13.5)), value: _wdone, onChanged: (v) { setState(() => _wdone = v); _wk({'done': v}); }),
+              _pair(),
               const SizedBox(height: 4),
               Text('الأيام: $dn / $n', style: const TextStyle(color: kInk2, fontSize: 12)),
               const SizedBox(height: 6),

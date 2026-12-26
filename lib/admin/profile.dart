@@ -25,14 +25,16 @@ const _tabs = [['gen','عام'],['cur','المنهج'],['stat','إحصائيات
 
 class ProfilePage extends StatefulWidget {
   final Map<String, dynamic> row;
-  const ProfilePage({super.key, required this.row});
+  final String initialTab;
+  const ProfilePage({super.key, required this.row, this.initialTab = 'gen'});
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
   late Map<String, dynamic> r;
-  String _tab = 'gen', _msg = '', _dnMsg = '';
+  late String _tab = widget.initialTab;
+  String _msg = '', _dnMsg = '';
   bool _busy = false, _loading = true;
   final Map<String, TextEditingController> _c = {};
   final Map<String, bool> _b = {};
