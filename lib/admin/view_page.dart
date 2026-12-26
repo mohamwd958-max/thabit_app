@@ -41,7 +41,7 @@ class _ViewPageState extends State<ViewPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('View · ${widget.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)), actions: [if (widget.tid.isNotEmpty) TextButton(onPressed: () => _setView(_cv == 'new' ? 'old' : 'new'), child: Text(_cv == 'new' ? 'بوصلة: جديدة' : 'بوصلة: قديمة', style: const TextStyle(color: kAc, fontSize: 12))), IconButton(onPressed: () => _c.reload(), icon: const Icon(Icons.refresh))]),
+        appBar: AppBar(titleSpacing: 0, title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.name.trim().isEmpty ? 'طالب' : widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)), const Text('View', style: TextStyle(fontSize: 11, color: Color(0x99ECE8DF)))]), actions: [if (widget.tid.isNotEmpty) TextButton(onPressed: () => _setView(_cv == 'new' ? 'old' : 'new'), child: Text(_cv == 'new' ? 'جديدة' : 'قديمة', style: const TextStyle(color: kAc, fontSize: 12))), IconButton(onPressed: () => _c.reload(), icon: const Icon(Icons.refresh))]),
         body: Stack(children: [WebViewWidget(controller: _c), if (_load) const Center(child: CircularProgressIndicator(color: kAc))]),
       );
 }

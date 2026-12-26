@@ -60,4 +60,24 @@ class Notify {
       ),
     );
   }
+
+  /// A generic heads-up (new message / new update). Same look as the others.
+  static Future<void> msg(String title, String body, {int id = 103, String channel = 'thabit_msgs', String channelName = 'Messages'}) async {
+    if (!_ready) return;
+    await _p.show(
+      id,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel,
+          channelName,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.message,
+          styleInformation: BigTextStyleInformation(body, contentTitle: title),
+        ),
+      ),
+    );
+  }
 }

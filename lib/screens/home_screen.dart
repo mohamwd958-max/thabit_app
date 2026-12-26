@@ -1,5 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../notify.dart';
 import 'student_api.dart';
 import 'student_messenger.dart';
 import 'student_web.dart';
@@ -51,10 +54,56 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _last;
   int _unread = 0;
 
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
     _loadHome();
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) => _check());
+    Future.delayed(const Duration(seconds: 3), _check);
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  /// New trainer message / new update -> a phone notification (first run only records where we are, it never replays old ones).
+  Future<void> _check() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final bg = WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+      final n = await trpc('trainee_notifications', widget.token);
+      if (n is List) {
+        final vis = n.whereType<Map>().where((e) => e['read_at'] == null && e['expired'] != true && e['kind'] != 'badge' && '${e['title'] ?? ''}'.isNotEmpty).toList();
+        final top = vis.fold<int>(0, (a, e) => (e['id'] as num).toInt() > a ? (e['id'] as num).toInt() : a);
+        final last = sp.getInt('n_last_notif');
+        if (mounted) setState(() => _unread = vis.length);
+        if (last == null) {
+          await sp.setInt('n_last_notif', top);
+        } else if (top > last) {
+          final f = vis.where((e) => (e['id'] as num).toInt() > last).toList();
+          await sp.setInt('n_last_notif', top);
+          if (bg && f.isNotEmpty) Notify.msg('${f.first['title']}', '${f.first['body'] ?? ''}', id: 104, channel: 'thabit_feed', channelName: 'Updates');
+        }
+      }
+      final m = await trpc('trainee_msg_list', widget.token, {'p_after': 0});
+      if (m is Map && m['ok'] == true && m['messages'] is List) {
+        final tr = (m['messages'] as List).whereType<Map>().where((e) => e['sender'] == 'trainer').toList();
+        final top = tr.fold<int>(0, (a, e) => (e['id'] as num).toInt() > a ? (e['id'] as num).toInt() : a);
+        final last = sp.getInt('n_last_msg');
+        if (last == null) {
+          await sp.setInt('n_last_msg', top);
+        } else if (top > last) {
+          await sp.setInt('n_last_msg', top);
+          final f = tr.where((e) => (e['id'] as num).toInt() == top).first;
+          final k = '${f['kind'] ?? 'text'}';
+          if (bg) Notify.msg('المدرّب', k == 'audio' ? '🎤 رسالة صوتية' : k == 'image' ? '🖼 صورة' : '${f['body'] ?? ''}');
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadHome() async {

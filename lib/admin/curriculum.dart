@@ -405,6 +405,7 @@ class _WeekPageState extends State<WeekPage> {
       final m = x as Map;
       _ls.add(_Ls(num.tryParse(ss(m['day_no']))?.toInt() ?? _ls.length + 1, m['done'] == true, ss(m['plan']), ss(m['log']), ss(m['guidance']), date: ss(m['day_date']), sdays: [for (final d in (m['session_days'] as List? ?? [])) '$d']));
     }
+    await _pullRoute();
     if (_ls.isEmpty) _ls.add(_Ls(1, false, '', '', ''));
     if (mounted) setState(() => _loading = false);
   }
@@ -413,8 +414,38 @@ class _WeekPageState extends State<WeekPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
+  List<String> _lines(String t) => t.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+
+  /// The route (خط السير) is the same notes: whatever it says for a linked day replaces the day's text here.
+  Future<void> _pullRoute() async {
+    final tid = '${widget.week['trainee_id']}';
+    for (final l in _ls) {
+      if (l.sdays.isEmpty) continue;
+      try {
+        final r = await Adm.get('route_days?select=route&trainee_id=eq.$tid&day=eq.${l.sdays.first}&limit=1') as List;
+        if (r.isEmpty) continue;
+        final rd = RouteData.from((r.first as Map)['route']);
+        if (rd.texts.isNotEmpty) l.plan.text = rd.texts.join('\n');
+        if (rd.doneTexts.isNotEmpty) l.log.text = rd.doneTexts.join('\n');
+      } catch (_) {}
+    }
+  }
+
+  /// ...and the other way round: saving a linked day writes the same notes to the route of that day.
+  Future<void> _pushRoute(_Ls l) async {
+    if (l.sdays.isEmpty) return;
+    final tid = '${widget.week['trainee_id']}', day = l.sdays.first;
+    try {
+      final r = await Adm.get('route_days?select=route&trainee_id=eq.$tid&day=eq.$day&limit=1') as List;
+      final rd = RouteData.from(r.isEmpty ? null : (r.first as Map)['route']);
+      final req = _lines(l.plan.text), dn = _lines(l.log.text);
+      await Adm.upsert('route_days?on_conflict=trainee_id,day', {'trainee_id': tid, 'day': day, 'route': {'style': rd.style, 'items': req, 'done': dn, 'n_items': rd.nextTexts}, 'updated_at': DateTime.now().toUtc().toIso8601String()});
+    } catch (_) {}
+  }
+
   Future<void> _save(_Ls l, {bool quiet = false}) async {
     try {
+      await _pushRoute(l);
       await Adm.upsert('cur_days?on_conflict=week_id,day_no', {'week_id': widget.week['id'], 'day_no': l.no, 'plan': l.plan.text.trim(), 'log': l.log.text, 'guidance': l.guidance.text, 'done': l.done, 'day_date': l.date.isEmpty ? null : l.date, 'session_days': l.sdays, 'updated_at': DateTime.now().toUtc().toIso8601String()});
       await Adm.post('cur_events', {'trainee_id': widget.week['trainee_id'], 'bucket': widget.week['bucket'], 'week_no': widget.week['week_no'], 'day_no': l.no, 'kind': l.done ? 'lesson_done' : 'day_saved'});
       _autoFinishWeek();

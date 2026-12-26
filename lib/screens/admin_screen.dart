@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../notify.dart';
 import '../api.dart';
 import '../strings.dart';
 import '../theme.dart';
@@ -98,7 +99,13 @@ class _AdminScreenState extends State<AdminScreen> {
       }
       final fresh = d.where((e) => (e['id'] as num) > _lastMsg).toList();
       _lastMsg = top;
-      if (fresh.isEmpty || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (fresh.isEmpty) return;
+      final bg = WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+      if (bg) {
+        final f = Map<String, dynamic>.from(fresh.first as Map);
+        Notify.msg(ss(f['trainee']), fresh.length > 1 ? '${fresh.length} رسايل جديدة' : prevOf(f));
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final m = Map<String, dynamic>.from(fresh.first as Map);
       final n = fresh.length;
       _island.value = IslandMsg(ss(m['trainee']), n > 1 ? '$n رسايل جديدة' : prevOf(m), () => _openChat(ss(m['trainee'])));
