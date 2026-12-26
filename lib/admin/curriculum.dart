@@ -41,18 +41,26 @@ Color heatOf(int i) {
   return Color.lerp(_heat[a], _heat[a + 1], p - a)!;
 }
 
-/// Cells the baseline (our first assessment, out of 10) takes from the battery.
-int baseCells(double? score, int cap) => score == null ? 0 : (score / 10 * cap).round().clamp(score > 0 ? 1 : 0, cap);
+/// Cells the time BEFORE the new curriculum takes from the battery: exactly the number of weeks the trainer typed
+/// (no details inside). If only a level was entered (no weeks), it is a single marker cell, never a share of the battery.
+int baseCells(double? score, int cap, [int? weeksBefore]) => (weeksBefore != null && weeksBefore > 0) ? weeksBefore.clamp(1, cap).toInt() : (score == null ? 0 : 1);
+
+String _sc(dynamic v) {
+  final d = double.tryParse(ss(v));
+  if (d == null) return '';
+  return d == d.roundToDouble() ? '${d.round()}' : d.toStringAsFixed(1);
+}
 
 class Battery extends StatelessWidget {
   final int weeks, cap;
-  final double? baseline; // 0..10, dimmed merged block, not our work
+  final double? baseline; // level reached before the new curriculum (0..10)
+  final int? baseWeeks; // weeks that period lasted
   final VoidCallback? onBase;
   final void Function(int idx)? onTap;
-  const Battery({super.key, required this.weeks, required this.cap, this.baseline, this.onBase, this.onTap});
+  const Battery({super.key, required this.weeks, required this.cap, this.baseline, this.baseWeeks, this.onBase, this.onTap});
   @override
   Widget build(BuildContext context) {
-    final bc = baseCells(baseline, cap), n = cap < bc + weeks + 2 ? bc + weeks + 2 : cap;
+    final bc = baseCells(baseline, cap, baseWeeks), n = cap < bc + weeks + 2 ? bc + weeks + 2 : cap;
     final bs = baseline == null ? '' : (baseline! == baseline!.roundToDouble() ? '${baseline!.round()}' : baseline!.toStringAsFixed(1));
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -72,7 +80,7 @@ class Battery extends StatelessWidget {
                       margin: const EdgeInsets.only(right: 2),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: const Color(0xFF6B7078), borderRadius: BorderRadius.circular(4)),
-                      child: bc >= 2 ? FittedBox(fit: BoxFit.scaleDown, child: Text('$bs/10', style: const TextStyle(color: Color(0xFFE6E2D9), fontSize: 10, fontWeight: FontWeight.w800, decoration: TextDecoration.none))) : null,
+                      child: bc >= 2 ? FittedBox(fit: BoxFit.scaleDown, child: Text(baseWeeks != null && baseWeeks! > 0 ? '${baseWeeks!} أسبوع · $bs/10' : '$bs/10', style: const TextStyle(color: Color(0xFFE6E2D9), fontSize: 10, fontWeight: FontWeight.w800, decoration: TextDecoration.none))) : null,
                     ),
                   ),
                 ),
@@ -92,15 +100,23 @@ class Battery extends StatelessWidget {
   }
 }
 
-Future<void> showBaseline(BuildContext context, String bucket, Map? b) => showDialog<void>(
-      context: context,
-      builder: (d) => AlertDialog(
-        backgroundColor: const Color(0xFF1B1B1F),
-        title: Text('${bucketName(bucket)} — مستوى البداية ${ss(b?['score'])}/10', style: const TextStyle(color: Th.cream, fontSize: 15)),
-        content: Text(ss(b?['judgment']).isEmpty ? 'مفيش تفسير متسجّل للتقييم ده.' : ss(b?['judgment']), style: const TextStyle(color: kInk2, height: 1.6)),
-        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام'))],
-      ),
-    );
+Future<void> showBaseline(BuildContext context, String bucket, Map? b) {
+  final w = int.tryParse(ss(b?['weeks_before'])), st = _sc(b?['start_score']), end = _sc(b?['score']);
+  final lines = <String>[
+    if (w != null && w > 0) 'المدة قبل المنهج الجديد: $w أسبوع',
+    if (st.isNotEmpty && end.isNotEmpty) 'المستوى: من $st/10 ← وصل $end/10' else if (end.isNotEmpty) 'المستوى وقتها: $end/10',
+    if (ss(b?['judgment']).isNotEmpty) '\n${ss(b?['judgment'])}',
+  ];
+  return showDialog<void>(
+    context: context,
+    builder: (d) => AlertDialog(
+      backgroundColor: const Color(0xFF1B1B1F),
+      title: Text('${bucketName(bucket)} — قبل المنهج الجديد', style: const TextStyle(color: Th.cream, fontSize: 15)),
+      content: Text(lines.isEmpty ? 'مفيش بيانات متسجّلة.' : lines.join('\n'), style: const TextStyle(color: kInk2, height: 1.7)),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام'))],
+    ),
+  );
+}
 
 /// Old / New switch inside the student's "المنهج" tab. The old one stays fully usable until disabled.
 class CurSwitch extends StatefulWidget {
@@ -230,7 +246,7 @@ class _NewCurriculumState extends State<NewCurriculum> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Directionality(textDirection: TextDirection.rtl, child: Row(children: [GestureDetector(onTap: () => _toggleAct(b.$1), child: Container(margin: const EdgeInsetsDirectional.only(end: 8), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), decoration: BoxDecoration(color: on ? const Color(0xFF22C55E) : Colors.transparent, borderRadius: BorderRadius.circular(99), border: Border.all(color: on ? const Color(0xFF22C55E) : kInk2)), child: Text('Active', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: on ? Colors.black : kInk2)))), Expanded(child: Text(b.$2, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13.5))), Text(n == 0 ? 'لسه' : '$n أسبوع', style: const TextStyle(color: kInk2, fontSize: 11.5))])),
           const SizedBox(height: 8),
-          Battery(weeks: n, cap: cap, baseline: double.tryParse(ss(_bl[b.$1]?['score'])), onBase: () => showBaseline(context, b.$1, _bl[b.$1])),
+          Battery(weeks: n, cap: cap, baseline: double.tryParse(ss(_bl[b.$1]?['score'])), baseWeeks: int.tryParse(ss(_bl[b.$1]?['weeks_before'])), onBase: () => showBaseline(context, b.$1, _bl[b.$1])),
         ]),
       ),
     );
@@ -282,26 +298,36 @@ class _BucketPageState extends State<BucketPage> {
   }
 
   Future<void> _editBase() async {
-    final sc = TextEditingController(text: ss(_bl?['score'])), jd = TextEditingController(text: ss(_bl?['judgment']));
+    final wk = TextEditingController(text: ss(_bl?['weeks_before'])), s0 = TextEditingController(text: _sc(_bl?['start_score'])), s1 = TextEditingController(text: _sc(_bl?['score'])), jd = TextEditingController(text: ss(_bl?['judgment']));
+    InputDecoration dec(String l, [String? h]) => InputDecoration(labelText: l, hintText: h);
+    const ks = TextInputType.numberWithOptions(decimal: true);
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: const Color(0xFF1B1B1F),
-        title: Text('مستوى البداية — ${bucketName(widget.bucket)}', style: const TextStyle(color: Th.cream, fontSize: 15)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: sc, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'الدرجة من 10 (مثلًا 2.5)')),
-          const SizedBox(height: 8),
-          TextField(controller: jd, minLines: 3, maxLines: 8, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(labelText: 'ليه حكمنا كده (الطالب هيشوفه)')),
-        ]),
+        title: Text('قبل المنهج الجديد — ${bucketName(widget.bucket)}', style: const TextStyle(color: Th.cream, fontSize: 15)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: wk, keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: dec('خد كام أسبوع قبل كده؟ (مثلًا 3)')),
+            const SizedBox(height: 8),
+            TextField(controller: s0, keyboardType: ks, style: const TextStyle(color: Th.cream), decoration: dec('مستواه لما بدأ (من 10)', 'مثلًا 3')),
+            const SizedBox(height: 8),
+            TextField(controller: s1, keyboardType: ks, style: const TextStyle(color: Th.cream), decoration: dec('مستواه لما وصل (من 10)', 'مثلًا 4')),
+            const SizedBox(height: 8),
+            TextField(controller: jd, minLines: 2, maxLines: 6, style: const TextStyle(color: Th.cream), decoration: dec('ملاحظة (الطالب هيشوفها)')),
+          ]),
+        ),
         actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('حفظ'))],
       ),
     );
     if (ok != true) return;
-    final v = double.tryParse(sc.text.trim().replaceAll(',', '.'));
-    if (v == null || v < 0 || v > 10) return _toast('الدرجة لازم تكون من 0 لـ 10.');
+    double? num01(String t) => t.trim().isEmpty ? null : double.tryParse(t.trim().replaceAll(',', '.'));
+    final a = num01(s0.text), v = num01(s1.text), w = int.tryParse(wk.text.trim());
+    if ((a != null && (a < 0 || a > 10)) || (v != null && (v < 0 || v > 10))) return _toast('الدرجة لازم تكون من 0 لـ 10.');
+    if (v == null) return _toast('اكتب المستوى اللي وصله.');
     try {
-      await Adm.upsert('cur_baseline?on_conflict=trainee_id,bucket', {'trainee_id': _id, 'bucket': widget.bucket, 'score': v, 'judgment': jd.text.trim(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
-      await Adm.post('cur_events', {'trainee_id': _id, 'bucket': widget.bucket, 'kind': 'baseline_set', 'payload': {'score': v}});
+      await Adm.upsert('cur_baseline?on_conflict=trainee_id,bucket', {'trainee_id': _id, 'bucket': widget.bucket, 'score': v, 'start_score': a, 'weeks_before': w, 'judgment': jd.text.trim(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+      await Adm.post('cur_events', {'trainee_id': _id, 'bucket': widget.bucket, 'kind': 'baseline_set', 'payload': {'score': v, 'start': a, 'weeks': w}});
       _load();
     } catch (e) {
       _toast('$e');
@@ -340,12 +366,12 @@ class _BucketPageState extends State<BucketPage> {
       appBar: AppBar(title: Text('${bucketName(widget.bucket)} — ${ss(widget.row['trainee'])}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
       floatingActionButton: FloatingActionButton.extended(onPressed: _add, backgroundColor: kAc, foregroundColor: Colors.black, icon: const Icon(Icons.add), label: const Text('أسبوع')),
       body: ListView(padding: const EdgeInsets.all(14), children: [
-        Battery(weeks: _w.length, cap: widget.days >= 5 ? 12 : 20, baseline: double.tryParse(ss(_bl?['score'])), onBase: () => showBaseline(context, widget.bucket, _bl), onTap: (i) async {
+        Battery(weeks: _w.length, cap: widget.days >= 5 ? 12 : 20, baseline: double.tryParse(ss(_bl?['score'])), baseWeeks: int.tryParse(ss(_bl?['weeks_before'])), onBase: () => showBaseline(context, widget.bucket, _bl), onTap: (i) async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => WeekPage(row: widget.row, week: _w[i], days: widget.days)));
           _load();
         }),
         const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: _editBase, icon: const Icon(Icons.fact_check_outlined, size: 18), label: Text(_bl == null ? 'سجّل مستوى البداية (اختبار)' : 'مستوى البداية: ${ss(_bl!['score'])}/10 — تعديل')),
+        OutlinedButton.icon(onPressed: _editBase, icon: const Icon(Icons.fact_check_outlined, size: 18), label: Text(_bl == null ? 'سجّل اللي قبل المنهج الجديد (المدة والمستوى)' : 'قبل المنهج الجديد: ${ss(_bl!['weeks_before']).isEmpty ? '' : '${_bl!['weeks_before']} أسبوع · '}${_sc(_bl!['start_score']).isEmpty ? '' : '${_sc(_bl!['start_score'])} ← '}${_sc(_bl!['score'])}/10 — تعديل')),
         OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutePage(tid: _id, name: ss(widget.row['trainee'])))), icon: const Icon(Icons.timeline, size: 18), label: const Text('خط السير (نفس اللي برّه)')),
         const SizedBox(height: 14),
         if (_w.isEmpty) const Hint('لسه مفيش أسابيع. دوس "+ أسبوع" وابدأ.'),
@@ -358,7 +384,7 @@ class _BucketPageState extends State<BucketPage> {
             child: Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border(right: BorderSide(color: heatOf(baseCells(double.tryParse(ss(_bl?['score'])), widget.days >= 5 ? 12 : 20) + i), width: 4), top: const BorderSide(color: kGbd), bottom: const BorderSide(color: kGbd), left: const BorderSide(color: kGbd))),
+              decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(14), border: Border(right: BorderSide(color: heatOf(baseCells(double.tryParse(ss(_bl?['score'])), widget.days >= 5 ? 12 : 20, int.tryParse(ss(_bl?['weeks_before']))) + i), width: 4), top: const BorderSide(color: kGbd), bottom: const BorderSide(color: kGbd), left: const BorderSide(color: kGbd))),
               child: Row(children: [Expanded(child: Text('أسبوع ${_w[i]['week_no']}${ss(_w[i]['title']).isEmpty ? '' : ' — ${_w[i]['title']}'}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w700))), const Icon(Icons.chevron_left, color: kInk2)]),
             ),
           ),
