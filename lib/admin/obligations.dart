@@ -21,7 +21,10 @@ class _ObligationsTabState extends State<ObligationsTab> {
   List<Map<String, dynamic>> _paused = [];
   String _msg = '', _err = '';
   bool _busy = false;
+  String? _selPeriod;
   final Map<String, TextEditingController> _amt = {};
+
+  String _curPeriod() => DateTime.now().toIso8601String().substring(0, 7);
 
   @override
   void initState() {
@@ -234,6 +237,11 @@ class _ObligationsTabState extends State<ObligationsTab> {
     for (final r in _rows!) {
       if (!per.contains(r['period'])) per.add('${r['period']}');
     }
+    per.sort((a, b) => b.compareTo(a)); // أحدث شهر الأول
+    final cur = _curPeriod();
+    _selPeriod ??= per.contains(cur) ? cur : (per.isNotEmpty ? per.first : null);
+    if (_selPeriod != null && !per.contains(_selPeriod)) _selPeriod = per.isNotEmpty ? per.first : null;
+    final shown = _selPeriod == null ? <Map<String, dynamic>>[] : _rows!.where((r) => r['period'] == _selPeriod).toList();
     return RefreshIndicator(
       color: Th.onInk,
       backgroundColor: Th.cream,
@@ -254,11 +262,36 @@ class _ObligationsTabState extends State<ObligationsTab> {
                 Wrap(spacing: 8, children: [_b('آه ابعتها (تفضل على حسابه)', () => _pausedAct(q, true), pri: true), _b('لأ، مش هيدفع', () => _pausedAct(q, false))]),
               ]),
             ),
+          const SizedBox(height: 4),
         ],
         if (per.isEmpty) const Hint('مفيش فواتير لسه.'),
-        for (final p in per) ...[
-          Padding(padding: const EdgeInsets.only(top: 8, bottom: 8), child: Text('$p · ${_stats(_rows!.where((r) => r['period'] == p).toList())}', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 13))),
-          for (final r in _rows!.where((r) => r['period'] == p)) _bill(r),
+        if (per.isNotEmpty) ...[
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final p in per)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _selPeriod = p),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: p == _selPeriod ? kAc : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: p == _selPeriod ? kAc : kGbd),
+                        ),
+                        child: Text(p == cur ? '$p (الحالي)' : p, style: TextStyle(color: p == _selPeriod ? Colors.black : Th.cream, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: Text(_stats(shown), style: const TextStyle(color: kInk2, fontWeight: FontWeight.w700, fontSize: 12.5))),
+          for (final r in shown) _bill(r),
         ],
       ]),
     );

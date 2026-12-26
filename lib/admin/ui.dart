@@ -1,5 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:record/record.dart';
 import '../theme.dart';
+
+/// WebView's own onPermissionRequest "grant" only approves the request inside the
+/// WebView sandbox; on Android it does nothing unless the app has ALSO been granted
+/// the real OS-level RECORD_AUDIO runtime permission at least once, otherwise
+/// getUserMedia('audio') still fails with NotReadableError even though it looks
+/// "granted". AudioRecorder().hasPermission() is what actually triggers that
+/// system permission dialog the first time. Safe to call for any request type
+/// (camera included) — it only ever asks for the mic, never blocks anything.
+Future<void> webviewGrantPermission(dynamic request) async {
+  try { await AudioRecorder().hasPermission(); } catch (_) {}
+  try { request.grant(); } catch (_) {}
+}
 
 const kAc = Color(0xFF34D399);
 const kGbd = Color(0x24FFFFFF);

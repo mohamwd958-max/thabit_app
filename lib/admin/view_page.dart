@@ -32,7 +32,7 @@ class _ViewPageState extends State<ViewPage> {
   void initState() {
     super.initState();
     if (widget.tid.isNotEmpty) Adm.get('cur_settings?select=compass_view&trainee_id=eq.${widget.tid}').then((r) { if (r is List && r.isNotEmpty && mounted) setState(() => _cv = '${r[0]['compass_view'] ?? 'old'}'); }).catchError((_) {});
-    _c = WebViewController(onPermissionRequest: (r) => r.grant())
+    _c = WebViewController(onPermissionRequest: webviewGrantPermission)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => mounted ? setState(() => _load = false) : null))
       ..loadRequest(Uri.parse(widget.url));

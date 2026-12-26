@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import '../admin/ui.dart' show webviewGrantPermission;
 
 const kSite = 'https://mohamwd958-max.github.io/portal.github.io/';
 
@@ -30,7 +31,7 @@ class _StudentWebState extends State<StudentWeb> {
   @override
   void initState() {
     super.initState();
-    _c = WebViewController(onPermissionRequest: (r) => r.grant())
+    _c = WebViewController(onPermissionRequest: webviewGrantPermission)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
       ..setNavigationDelegate(NavigationDelegate(

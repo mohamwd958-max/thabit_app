@@ -71,7 +71,7 @@ class _YourSpaceState extends State<_YourSpaceStub> {
       return;
     }
     final url = '${_kSite}board.html#u=${Uri.encodeComponent(sbUrl)}&k=${Uri.encodeComponent(sbKey)}&t=${Uri.encodeComponent(s.access)}';
-    final c = WebViewController(onPermissionRequest: (r) => r.grant())
+    final c = WebViewController(onPermissionRequest: webviewGrantPermission)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
       ..loadRequest(Uri.parse(url));
@@ -181,7 +181,7 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
       if (st == null) throw Exception('الجلسة انتهت، سجّل دخول تاني');
       try { await AudioRecorder().hasPermission(); } catch (_) {} // asks Android for the mic once
       _link = '${_kSite}board.html?b=${Uri.encodeComponent('${widget.tid}~main')}#u=${Uri.encodeComponent(sbUrl)}&k=${Uri.encodeComponent(sbKey)}&t=${Uri.encodeComponent(st.access)}';
-      final c = WebViewController(onPermissionRequest: (req) => req.grant())
+      final c = WebViewController(onPermissionRequest: webviewGrantPermission)
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.white)
         ..loadRequest(Uri.parse(_link));

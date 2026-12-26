@@ -49,7 +49,7 @@ class _NotesPageState extends State<NotesPage> {
     final base = kMockBase.replaceFirst('mock.html', 'notes.html');
     final url = '$base#u=${Uri.encodeComponent(sbUrl)}&k=${Uri.encodeComponent(sbKey)}&t=${Uri.encodeComponent(s.access)}';
     final c = WebViewController(
-      onPermissionRequest: (r) => r.grant(),
+      onPermissionRequest: webviewGrantPermission,
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
