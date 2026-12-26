@@ -13,40 +13,37 @@ const _kSite = 'https://mohamwd958-max.github.io/portal.github.io/';
 
 /// "Space" tab entry: choose between the trainer's own space (stub for now — nothing
 /// wired yet on purpose) and a trainee's space (live, with a 24h shareable link).
-class SpaceChoicePage extends StatelessWidget {
+/// One button: opens my own Space straight away. Students' spaces (shared or not yet opened) are inside it, in the menu.
+class SpaceChoicePage extends StatefulWidget {
   const SpaceChoicePage({super.key});
+  @override
+  State<SpaceChoicePage> createState() => _SpaceChoiceState();
+}
 
-  Widget _card(BuildContext ctx, String title, String sub, IconData ic, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(border: Border.all(color: kGbd), borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            Container(width: 42, height: 42, alignment: Alignment.center, decoration: BoxDecoration(color: kAc.withOpacity(.15), borderRadius: BorderRadius.circular(12)), child: Icon(ic, color: kAc)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 14.5)),
-                const SizedBox(height: 2),
-                Text(sub, style: const TextStyle(color: kInk2, fontSize: 12)),
-              ]),
-            ),
-            const Icon(Icons.chevron_left, color: kInk2),
-          ]),
-        ),
-      );
+class _SpaceChoiceState extends State<SpaceChoicePage> {
+  bool _opened = false;
+
+  void _open() => Navigator.push(context, MaterialPageRoute(builder: (_) => const _YourSpaceStub()));
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _card(context, 'مساحتك انت', 'لوحتك الخاصة', Icons.person_outline, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _YourSpaceStub()))),
-        _card(context, 'مساحة لمتدرب', 'افتح مساحة أي متدرب وشاركها برابط مؤقت', Icons.groups_outlined, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _TraineePicker()))),
-      ]),
-    );
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_opened) {
+        _opened = true;
+        _open();
+      }
+    });
   }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: ElevatedButton.icon(
+          onPressed: _open,
+          icon: const Icon(Icons.dashboard_customize_outlined),
+          label: const Text('افتح Space'),
+        ),
+      );
 }
 
 class _YourSpaceStub extends StatefulWidget {
