@@ -82,7 +82,6 @@ class _YourSpaceState extends State<_YourSpaceStub> {
         body: SafeArea(
           child: Stack(children: [
             if (_c != null) WebViewWidget(controller: _c!) else Center(child: _err.isEmpty ? const CircularProgressIndicator() : Text(_err, style: const TextStyle(color: Colors.black))),
-            Positioned(top: 8, left: 8, child: GestureDetector(onTap: () => Navigator.pop(context), child: Container(width: 36, height: 36, alignment: Alignment.center, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 6)]), child: const Icon(Icons.close, size: 18, color: Colors.black87)))),
           ]),
         ),
       );
@@ -260,16 +259,6 @@ class _TraineeSpacePageState extends State<TraineeSpacePage> {
       body: SafeArea(
         child: Stack(children: [
           if (_c != null) WebViewWidget(controller: _c!) else if (_err.isNotEmpty) Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('تعذّر فتح المساحة: $_err', style: const TextStyle(color: Colors.black), textAlign: TextAlign.center))) else const Center(child: CircularProgressIndicator()),
-          Positioned(
-            top: 8,
-            left: 8,
-            right: 8,
-            child: Row(children: [
-              _round(Icons.close, () => Navigator.pop(context)),
-              const Spacer(),
-              if (_link.isNotEmpty) _round(Icons.share, _shareSheet),
-            ]),
-          ),
         ]),
       ),
     );
