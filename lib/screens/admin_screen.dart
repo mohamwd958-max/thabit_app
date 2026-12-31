@@ -17,6 +17,7 @@ import '../admin/island.dart';
 import '../admin/adm.dart';
 import '../admin/schedule.dart';
 import '../admin/space_page.dart';
+import '../admin/quick_links_page.dart';
 
 /// Native admin panel (first look): header, quick stats, tabs. Overall / Open / Timeline are placeholders for now;
 /// Students is live from the database.
@@ -73,6 +74,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ('tt', 'Timeline', Icons.calendar_today_outlined),
     ('space', 'Space', Icons.window_outlined),
     ('notes', 'Notes', Icons.sticky_note_2_outlined),
+    ('links', 'Links', Icons.link),
   ];
   static const _bucketItems = <(String, String)>[
     ('path:cur', 'المسار والمنهج'),
@@ -330,6 +332,8 @@ class _AdminScreenState extends State<AdminScreen> {
                           ? const UpdatesPage()
                       : _page == 'space'
                           ? const SpaceChoicePage()
+                      : _page == 'links'
+                          ? const QuickLinksPage()
                       : _isBucket(_page)
                           ? Column(children: [
                               SizedBox(
