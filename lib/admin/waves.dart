@@ -33,7 +33,9 @@ class _WavesTabState extends State<WavesTab> {
   final Map<int, TextEditingController> _seatsC = {}, _joinedC = {}, _noteC = {};
   int? _addTo, _rename;
   String _msg = '', _err = '';
-  bool _wlOpen = false;
+  bool _wlOpen = false, _leadsOpen = true;
+  List<Map<String, dynamic>> _leads = [];
+  final Set<int> _leadOpen = {};
 
   @override
   void initState() {
@@ -50,12 +52,14 @@ class _WavesTabState extends State<WavesTab> {
         Adm.get('waves?select=*&order=id.asc'),
         Adm.get('basic_info?select=id,trainee,wave_id,status_as_of_today&order=trainee.asc'),
         Adm.get('waitlist?select=*&order=id.asc'),
+        Adm.rpc('admin_leads').catchError((_) => <dynamic>[]),
       ]);
       if (!mounted) return;
       setState(() {
         _waves = (r[0] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _stu = (r[1] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _wl = (r[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _leads = r[3] is List ? (r[3] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList() : <Map<String, dynamic>>[];
         for (final w in _waves!) {
           final id = nn(w['id']).toInt();
           _seatsC.putIfAbsent(id, () => TextEditingController()).text = w['seats'] == null ? '' : '${nn(w['seats']).toInt()}';
@@ -188,21 +192,17 @@ class _WavesTabState extends State<WavesTab> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Row(children: [
-                    const Text('المقاعد', style: TextStyle(color: kInk2, fontSize: 12)),
-                    const SizedBox(width: 6),
-                    SizedBox(width: 56, child: TextField(controller: _seatsC[id], keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6)))),
-                    const SizedBox(width: 14),
-                    const Text('اللي دخلوا', style: TextStyle(color: kInk2, fontSize: 12)),
-                    const SizedBox(width: 6),
-                    SizedBox(width: 56, child: TextField(controller: _joinedC[id], keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6)))),
-                    const Spacer(),
+                  Text('محجوز ${int.tryParse(_joinedC[id]?.text ?? '') ?? 0} • متاح ${((int.tryParse(_seatsC[id]?.text ?? '') ?? 0) - (int.tryParse(_joinedC[id]?.text ?? '') ?? 0)).clamp(0, 999)} من ${int.tryParse(_seatsC[id]?.text ?? '') ?? 0} مقعد', style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w900, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 14, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    _stepper('إجمالي المقاعد', _seatsC[id]!),
+                    _stepper('المحجوز', _joinedC[id]!),
                     GestureDetector(
                       onTap: () => _toggleFull(id, !(w['force_full'] == true)),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(color: w['force_full'] == true ? const Color(0xFFEF4444) : Colors.transparent, border: Border.all(color: w['force_full'] == true ? const Color(0xFFEF4444) : kGbd), borderRadius: BorderRadius.circular(10)),
-                        child: Text(w['force_full'] == true ? 'مقفول يدويًا' : 'متاح', style: TextStyle(color: w['force_full'] == true ? Colors.white : kInk2, fontWeight: FontWeight.w800, fontSize: 11.5)),
+                        child: Text(w['force_full'] == true ? 'مكتمل (يدويًا)' : 'متاح للتسجيل', style: TextStyle(color: w['force_full'] == true ? Colors.white : kInk2, fontWeight: FontWeight.w800, fontSize: 11.5)),
                       ),
                     ),
                   ]),
@@ -346,10 +346,121 @@ class _WavesTabState extends State<WavesTab> {
             ACard(children: [for (final s in un) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(ss(s['trainee']), style: const TextStyle(color: Th.cream)))]),
           ],
           const SizedBox(height: 18),
+          _leadsSection(),
+          const SizedBox(height: 18),
           _waitlistSection(sorted),
         ],
       ]),
     );
+  }
+
+  Widget _stepper(String label, TextEditingController c) {
+    void bump(int d) => setState(() => c.text = '${((int.tryParse(c.text.trim()) ?? 0) + d).clamp(0, 999)}');
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(label, style: const TextStyle(color: kInk2, fontSize: 12)),
+      const SizedBox(width: 6),
+      GestureDetector(onTap: () => bump(-1), child: Container(width: 30, height: 30, alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: kGbd), borderRadius: BorderRadius.circular(8)), child: const Text('−', style: TextStyle(color: Th.cream, fontSize: 18, fontWeight: FontWeight.w900)))),
+      SizedBox(width: 34, child: Text(c.text.isEmpty ? '0' : c.text, textAlign: TextAlign.center, style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w900, fontSize: 15))),
+      GestureDetector(onTap: () => bump(1), child: Container(width: 30, height: 30, alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: kGbd), borderRadius: BorderRadius.circular(8)), child: const Text('+', style: TextStyle(color: Th.cream, fontSize: 18, fontWeight: FontWeight.w900)))),
+    ]);
+  }
+
+  static const _whyAr = {'work': 'الشغل', 'daily': 'الحياة اليومية', 'travel': 'السفر', 'study': 'الدراسة', 'exams': 'امتحانات', 'interviews': 'مقابلات توظيف', 'abroad': 'هجرة/إقامة بره', 'marriage': 'جواز/ارتباط بأجنبي', 'freelance': 'عمل حر', 'tech': 'برمجة/تكنولوجيا', 'medical': 'مجال طبي', 'business': 'أعمال', 'content': 'محتوى/سوشيال', 'media': 'أفلام ومسلسلات', 'gaming': 'ألعاب', 'reading': 'قراءة', 'friends': 'أصدقاء أجانب', 'teaching': 'تدريس', 'confidence': 'ثقة/رهبة الكلام', 'skill': 'مهارة عامة'};
+  static const _planAr = {'3': 'صلنسية (3 أيام)', '4': 'كروز (4 أيام)', '5': 'تربو (5 أيام)'};
+  static const _weekAr = {'daily': 'كل يوم', 'every2': 'كل يومين', 'x3': '3 مرات أسبوعيًا', 'x1': 'مرة أسبوعيًا', 'less': 'أقل من كده'};
+  static const _diffAr = {'pro': 'احترافي', 'mid': 'متوسط', 'casual': 'عادي بسيط'};
+
+  String _leadText(Map<String, dynamic> l) {
+    final d = l['data'] is Map ? Map<String, dynamic>.from(l['data'] as Map) : <String, dynamic>{};
+    Map<String, dynamic> m(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+    final out = <String>[];
+    void add(String k, dynamic v) {
+      final t = ss(v).trim();
+      if (t.isNotEmpty && t != 'null') out.add('$k: $t');
+    }
+    add('الباقة', _planAr[ss(l['plan'])] ?? l['plan']);
+    add('النوع', {'m': 'ذكر', 'f': 'أنثى'}[ss(d['gender'])]);
+    add('السن', d['age']);
+    final why = [...((d['why'] is List) ? (d['why'] as List).map((e) => _whyAr[ss(e)] ?? ss(e)) : <String>[]), ...((d['whyTags'] is List) ? (d['whyTags'] as List).map((e) => ss(e)) : <String>[])];
+    if (why.isNotEmpty) add('محتاج الإنجليزي لـ', why.join('، '));
+    final lv = m(d['level']);
+    if (lv.isNotEmpty) {
+      add('التقييم الذاتي', '${ss(lv['overall'])}/10');
+      final sk = m(lv['skills']);
+      if (sk.isNotEmpty) add('المهارات', 'استماع ${ss(sk['l'])} • قراءة ${ss(sk['r'])} • كتابة ${ss(sk['w'])} • جمل ${ss(sk['s'])} • نطق ${ss(sk['p'])} • أداء صوتي ${ss(sk['v'])}');
+      add('ملاحظته عن مستواه', lv['note']);
+    }
+    final u = m(d['usage']);
+    if (u.isNotEmpty) {
+      add('بيتكلم إنجليزي', _weekAr[ss(u['week'])]);
+      add('مستوى الصعوبة', _diffAr[ss(u['diff'])]);
+      add('مع مين', [...((u['who'] is List) ? (u['who'] as List).map((e) => ss(e)) : <String>[]), ss(u['whoOther'])].where((e) => e.isNotEmpty).join('، '));
+    }
+    final st = m(d['study']);
+    if (st.isNotEmpty) add('الدراسة', '${{'grad': 'خريج', 'stud': 'بيدرس', 'none': 'لا'}[ss(st['status'])] ?? ''} ${ss(st['what'])} ${ss(st['where'])} ${ss(st['year'])}');
+    add('مقيم', {'eg': 'في مصر', 'out': 'بره مصر'}[ss(d['resid'])]);
+    final wk = m(d['work']);
+    if (wk['has'] == 'yes') add('الشغل', '${ss(wk['company'])} • ${ss(wk['field'])} • ${ss(wk['position'])} • لغة الشغل: ${{'en': 'إنجليزي', 'ar': 'عربي', 'both': 'الاتنين'}[ss(wk['lang'])] ?? ''}');
+    if (d['avail'] is List) add('متاح', (d['avail'] as List).map((e) => e == 'day' ? 'نهاري' : 'ليلي').join('، '));
+    add('كورسات قبل كده', '${{'yes': 'أيوه', 'no': 'لأ'}[ss(d['courses'])] ?? ''} ${ss(d['coursesText'])}');
+    final sd = m(d['start']);
+    if (sd.isNotEmpty) add('البداية', '${ss(sd['txt'])} (${{'yes': 'جاهز', 'later': 'محتاج وقت', 'urgent': 'مستعجل'}[ss(sd['mode'])] ?? ''}) ${ss(sd['months'])} ${ss(sd['text'])}');
+    final t = m(d['tests']);
+    if (t.isNotEmpty) add('الاختبارات', 'فتح: ${t['opened'] == true ? 'أيوه' : 'لأ'} • صور النتيجة: ${t['proof'] is List ? (t['proof'] as List).length : 0}');
+    final pay = m(d['pay']);
+    if (pay.isNotEmpty) add('الدفع', '${ss(pay['method'])} ${ss(pay['conf'])}');
+    add('رقم طلب الدفع', l['request_id']);
+    return out.join('\n');
+  }
+
+  Widget _leadCard(Map<String, dynamic> l) {
+    final id = nn(l['id']).toInt(), op = _leadOpen.contains(id), wait = l['kind'] == 'wait';
+    final disc = l['discount_eligible'] == true;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: wait ? const Color(0x66EF4444) : const Color(0x6622C55E))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        GestureDetector(
+          onTap: () => setState(() => op ? _leadOpen.remove(id) : _leadOpen.add(id)),
+          behavior: HitTestBehavior.opaque,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), decoration: BoxDecoration(color: wait ? const Color(0xFFEF4444) : kAc, borderRadius: BorderRadius.circular(99)), child: Text(wait ? 'انتظار #${ss(l['rank'])}' : 'باتش #${ss(l['rank'])}', style: TextStyle(color: wait ? Colors.white : const Color(0xFF04231A), fontWeight: FontWeight.w900, fontSize: 11.5))),
+              const SizedBox(width: 8),
+              Expanded(child: Text(ss(l['name']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 14))),
+              Text(ss(l['wave_name']), style: const TextStyle(color: kInk2, fontSize: 12)),
+            ]),
+            const SizedBox(height: 4),
+            Text('${ss(l['phone'])} • ${_when(l['first_at'])}${disc ? ' • له خصم 500' : ''}${l['request_id'] != null ? ' • دفع مرفوع' : ''}', style: const TextStyle(color: kInk2, fontSize: 12)),
+          ]),
+        ),
+        if (op) ...[
+          const SizedBox(height: 8),
+          SelectableText(_leadText(l), style: const TextStyle(color: Th.cream, fontSize: 12.5, height: 1.7)),
+          const SizedBox(height: 6),
+          Row(children: [
+            IconButton(onPressed: () => Clipboard.setData(ClipboardData(text: ss(l['phone']))), icon: const Icon(Icons.copy, size: 16, color: kInk2), tooltip: 'نسخ الرقم'),
+            IconButton(onPressed: () => _waOpen(ss(l['phone'])), icon: const Icon(Icons.chat, size: 18, color: Color(0xFF25D366)), tooltip: 'واتساب'),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  Widget _leadsSection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GestureDetector(
+        onTap: () => setState(() => _leadsOpen = !_leadsOpen),
+        behavior: HitTestBehavior.opaque,
+        child: Text('${_leadsOpen ? '▾' : '▸'} طلبات التقديم من صفحة البليسمنت (${_leads.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: Th.cream)),
+      ),
+      if (_leadsOpen) ...[
+        const SizedBox(height: 8),
+        if (_leads.isEmpty) const Hint('لسه مفيش حد كمّل الاستمارة.'),
+        for (final l in _leads) _leadCard(l),
+      ],
+    ]);
   }
 
   Widget _waitlistSection(List<Map<String, dynamic>> waves) {
