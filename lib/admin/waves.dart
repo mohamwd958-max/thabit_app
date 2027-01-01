@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import 'adm.dart';
 import 'ui.dart';
@@ -23,12 +25,15 @@ class WavesTab extends StatefulWidget {
 class _WavesTabState extends State<WavesTab> {
   List<Map<String, dynamic>>? _waves;
   List<Map<String, dynamic>> _stu = [];
+  List<Map<String, dynamic>> _wl = [];
   final Set<int> _open = {}, _logOn = {};
   final Map<int, List<Map<String, dynamic>>?> _log = {};
   final Set<String> _pick = {};
   final _cm = TextEditingController(), _rn = TextEditingController();
+  final Map<int, TextEditingController> _seatsC = {}, _joinedC = {}, _noteC = {};
   int? _addTo, _rename;
   String _msg = '', _err = '';
+  bool _wlOpen = false;
 
   @override
   void initState() {
@@ -41,16 +46,65 @@ class _WavesTabState extends State<WavesTab> {
 
   Future<void> _load() async {
     try {
-      final r = await Future.wait([Adm.get('waves?select=id,name&order=id.asc'), Adm.get('basic_info?select=id,trainee,wave_id,status_as_of_today&order=trainee.asc')]);
+      final r = await Future.wait([
+        Adm.get('waves?select=*&order=id.asc'),
+        Adm.get('basic_info?select=id,trainee,wave_id,status_as_of_today&order=trainee.asc'),
+        Adm.get('waitlist?select=*&order=id.asc'),
+      ]);
       if (!mounted) return;
       setState(() {
         _waves = (r[0] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _stu = (r[1] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _wl = (r[2] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        for (final w in _waves!) {
+          final id = nn(w['id']).toInt();
+          _seatsC.putIfAbsent(id, () => TextEditingController()).text = w['seats'] == null ? '' : '${nn(w['seats']).toInt()}';
+          _joinedC.putIfAbsent(id, () => TextEditingController()).text = w['joined'] == null ? '' : '${nn(w['joined']).toInt()}';
+          _noteC.putIfAbsent(id, () => TextEditingController()).text = ss(w['avail_note']);
+        }
         _err = '';
       });
     } catch (e) {
       if (mounted) setState(() => _err = '$e');
     }
+  }
+
+  Future<void> _saveAvail(int id) async {
+    await _run(() async {
+      await Adm.patch('waves?id=eq.$id', {
+        'seats': int.tryParse(_seatsC[id]?.text.trim() ?? ''),
+        'joined': int.tryParse(_joinedC[id]?.text.trim() ?? ''),
+        'avail_note': _noteC[id]?.text.trim().isEmpty == true ? null : _noteC[id]?.text.trim(),
+      });
+      _msg = 'اتحفظ ✓';
+      await _load();
+    });
+  }
+
+  Future<void> _toggleFull(int id, bool v) async {
+    await _run(() async {
+      await Adm.patch('waves?id=eq.$id', {'force_full': v});
+      await _load();
+    });
+  }
+
+  Future<void> _waOpen(String raw) async {
+    var d = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.isEmpty) return;
+    if (d.startsWith('00')) d = d.substring(2);
+    if (d.startsWith('0')) d = '20${d.substring(1)}';
+    try {
+      await launchUrl(Uri.parse('https://wa.me/$d'), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر فتح واتساب: $e')));
+    }
+  }
+
+  Future<void> _wlSetStatus(int id, String status) async {
+    await _run(() async {
+      await Adm.patch('waitlist?id=eq.$id', {'status': status, 'decided_at': status == 'waiting' ? null : DateTime.now().toUtc().toIso8601String(), if (status == 'notified') 'notified_at': DateTime.now().toUtc().toIso8601String()});
+      await _load();
+    });
   }
 
   Future<void> _loadLog(int id) async {
@@ -128,6 +182,37 @@ class _WavesTabState extends State<WavesTab> {
                   _rename = null;
                   await _load();
                 }), ac: true)])),
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 6),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12), border: Border.all(color: kGbd)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    const Text('المقاعد', style: TextStyle(color: kInk2, fontSize: 12)),
+                    const SizedBox(width: 6),
+                    SizedBox(width: 56, child: TextField(controller: _seatsC[id], keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6)))),
+                    const SizedBox(width: 14),
+                    const Text('اللي دخلوا', style: TextStyle(color: kInk2, fontSize: 12)),
+                    const SizedBox(width: 6),
+                    SizedBox(width: 56, child: TextField(controller: _joinedC[id], keyboardType: TextInputType.number, style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6)))),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => _toggleFull(id, !(w['force_full'] == true)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(color: w['force_full'] == true ? const Color(0xFFEF4444) : Colors.transparent, border: Border.all(color: w['force_full'] == true ? const Color(0xFFEF4444) : kGbd), borderRadius: BorderRadius.circular(10)),
+                        child: Text(w['force_full'] == true ? 'مقفول يدويًا' : 'متاح', style: TextStyle(color: w['force_full'] == true ? Colors.white : kInk2, fontWeight: FontWeight.w800, fontSize: 11.5)),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  TextField(controller: _noteC[id], style: const TextStyle(color: Th.cream), decoration: const InputDecoration(isDense: true, hintText: 'ملحوظة الأوقات المتاحة (اختياري)', hintStyle: TextStyle(color: kInk2))),
+                  const SizedBox(height: 8),
+                  Align(alignment: AlignmentDirectional.centerStart, child: _small('حفظ المقاعد', () => _saveAvail(id), ac: true)),
+                ]),
+              ),
+            ),
             if (m.isEmpty) const Hint('مفيش متدربين هنا لسه.'),
             for (final s in m)
               Container(
@@ -260,8 +345,55 @@ class _WavesTabState extends State<WavesTab> {
             Padding(padding: const EdgeInsets.fromLTRB(2, 6, 2, 6), child: Text('بدون Batch (${un.length})', style: const TextStyle(color: kInk2, fontWeight: FontWeight.w800, fontSize: 13))),
             ACard(children: [for (final s in un) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(ss(s['trainee']), style: const TextStyle(color: Th.cream)))]),
           ],
+          const SizedBox(height: 18),
+          _waitlistSection(sorted),
         ],
       ]),
     );
+  }
+
+  Widget _waitlistSection(List<Map<String, dynamic>> waves) {
+    String waveName(dynamic id) => waves.firstWhere((w) => w['id'] == id, orElse: () => {}) ['name'] ?? '—';
+    final active = _wl.where((e) => e['status'] == 'waiting' || e['status'] == 'notified').toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GestureDetector(
+        onTap: () => setState(() => _wlOpen = !_wlOpen),
+        behavior: HitTestBehavior.opaque,
+        child: Row(children: [
+          Text('${_wlOpen ? '▾' : '▸'} قائمة الانتظار (${active.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: Th.cream)),
+        ]),
+      ),
+      if (_wlOpen) ...[
+        const SizedBox(height: 8),
+        if (_wl.isEmpty) const Hint('مفيش حد على قائمة الانتظار دلوقتي.'),
+        for (final e in _wl)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(14), border: Border.all(color: kGbd)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), decoration: BoxDecoration(color: kAc, borderRadius: BorderRadius.circular(99)), child: Text('#${e['id']}', style: const TextStyle(color: Color(0xFF04231A), fontWeight: FontWeight.w900, fontSize: 12))),
+                const SizedBox(width: 8),
+                Expanded(child: Text(ss(e['name']), style: const TextStyle(color: Th.cream, fontWeight: FontWeight.w800, fontSize: 14))),
+                Text(waveName(e['wave_id']), style: const TextStyle(color: kInk2, fontSize: 12)),
+              ]),
+              const SizedBox(height: 4),
+              Row(children: [
+                Expanded(child: Text(ss(e['phone']), style: const TextStyle(color: kInk2, fontSize: 12.5))),
+                IconButton(onPressed: () { Clipboard.setData(ClipboardData(text: ss(e['phone']))); }, icon: const Icon(Icons.copy, size: 16, color: kInk2), tooltip: 'نسخ الرقم'),
+                IconButton(onPressed: () => _waOpen(ss(e['phone'])), icon: const Icon(Icons.chat, size: 18, color: Color(0xFF25D366)), tooltip: 'واتساب'),
+              ]),
+              Text('حالته: ${{'waiting': 'في الانتظار', 'notified': 'اتبعتله إشعار', 'joined': 'انضم', 'cancelled': 'اتلغى'}[e['status']] ?? e['status']}', style: const TextStyle(color: kInk2, fontSize: 11.5)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                if (e['status'] != 'notified') _small('في مكان، بلّغه', () => _wlSetStatus(nn(e['id']).toInt(), 'notified')),
+                if (e['status'] != 'joined') _small('انضم فعلًا', () => _wlSetStatus(nn(e['id']).toInt(), 'joined'), ac: true),
+                if (e['status'] != 'cancelled') _small('إلغاء', () => _wlSetStatus(nn(e['id']).toInt(), 'cancelled')),
+              ]),
+            ]),
+          ),
+      ],
+    ]);
   }
 }
