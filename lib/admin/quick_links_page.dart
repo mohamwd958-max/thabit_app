@@ -92,7 +92,7 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
 
   void _shareSel() {
     if (_sel.isEmpty) return;
-    SharePlus.instance.share(ShareParams(text: _selText()));
+    Share.share(_selText());
   }
 
   @override
@@ -148,7 +148,7 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
                           onPressed: () { Clipboard.setData(ClipboardData(text: ss(r['url']))); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ ✓'))); },
                           icon: const Icon(Icons.copy, size: 18, color: kInk2),
                         ),
-                        IconButton(onPressed: () => SharePlus.instance.share(ShareParams(text: ss(r['url']))), icon: const Icon(Icons.share, size: 18, color: kInk2)),
+                        IconButton(onPressed: () => Share.share(ss(r['url'])), icon: const Icon(Icons.share, size: 18, color: kInk2)),
                       ]),
                     ),
                   );
